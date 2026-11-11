@@ -2,6 +2,11 @@ import { buildCmlSummaries } from "@/lib/calc/cml-summary";
 import { cmlSummariesToCanonicalCsv, sha256HexFromCanonicalCsv } from "@/lib/report/canonical-csv";
 import { ReportSnapshotSchema } from "@/lib/report/snapshot-schema";
 import { checkRateLimit, clientIp, rateLimitedResponse } from "@/lib/api/rate-limit";
+import {
+  REPORT_BODY_MAX_BYTES,
+  bodyErrorResponse,
+  readJsonBody,
+} from "@/lib/api/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +19,11 @@ export async function POST(req: Request) {
   const rl = checkRateLimit(clientIp(req));
   if (!rl.allowed) return rateLimitedResponse(rl.retryAfterSeconds);
   let body: unknown;
-  try { body = await req.json(); } catch { return errorJson("request body must be valid JSON", 400); }
+  try {
+    body = await readJsonBody(req, REPORT_BODY_MAX_BYTES);
+  } catch (e) {
+    return bodyErrorResponse(e);
+  }
   const rawSnapshot = (body && typeof body === "object" && "snapshot" in body) ? (body as { snapshot: unknown }).snapshot : body;
   const parsed = ReportSnapshotSchema.safeParse(rawSnapshot);
   if (!parsed.success) {

@@ -25,10 +25,10 @@ const VerdictSchema = z.enum(["accept", "re_check", "reject"]);
 const ReadingFlagSchema = z.enum(ALL_READING_FLAGS);
 
 const ReadingResultSchema = z.object({
-  readingId: z.string().min(1),
-  location: z.string().min(1),
-  cml: z.string().min(1).optional(),
-  date: z.string().min(1),
+  readingId: z.string().min(1).max(200),
+  location: z.string().min(1).max(300),
+  cml: z.string().min(1).max(100).optional(),
+  date: z.string().min(1).max(64),
   tActualMm: z.number(),
   tPressureMm: z.number(),
   tStructuralMm: z.number(),
@@ -40,18 +40,18 @@ const ReadingResultSchema = z.object({
   crGoverningMmYr: z.number().nullable(),
   rlYears: z.number().nullable(),
   nextInspection: z
-    .object({ date: z.string().min(1), intervalYears: z.number() })
+    .object({ date: z.string().min(1).max(64), intervalYears: z.number() })
     .nullable(),
-  flags: z.array(ReadingFlagSchema),
+  flags: z.array(ReadingFlagSchema).max(10),
   outlier: z
     .object({ z: z.number(), median: z.number(), mad: z.number() })
     .optional(),
   verdict: VerdictSchema,
-  citations: z.array(z.string().min(1)),
+  citations: z.array(z.string().min(1).max(100)).max(20),
 });
 
 const PtmIndicationResultSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).max(100),
   method: z.enum(["PT", "MT"]),
   morphology: z.enum(["linear", "rounded"]),
   lengthMm: z.number(),
@@ -59,10 +59,10 @@ const PtmIndicationResultSchema = z.object({
   count: z.number(),
   edgeSeparationMm: z.number().nullable(),
   crackSuspect: z.boolean(),
-  description: z.string().optional(),
+  description: z.string().max(1000).optional(),
   verdict: VerdictSchema,
-  detail: z.string().min(1),
-  citationId: z.string().min(1),
+  detail: z.string().min(1).max(1000),
+  citationId: z.string().min(1).max(100),
 });
 
 const MetadataSliceSchema = z.object({
@@ -134,7 +134,7 @@ export const NarrativeRequestSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("cml"),
-      evaluatedAt: z.string().min(1),
+      evaluatedAt: z.string().min(1).max(100),
       reading: ReadingResultSchema,
       metadata: MetadataSliceSchema,
       extraction: ExtractionResultSchema.nullable(),
@@ -144,7 +144,7 @@ export const NarrativeRequestSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("ptmt"),
-      evaluatedAt: z.string().min(1),
+      evaluatedAt: z.string().min(1).max(100),
       indication: PtmIndicationResultSchema,
     })
     .strict(),
@@ -161,16 +161,19 @@ export const PopulationDigestSchema = z.object({
   reCheck: z.number().int(),
   fail: z.number().int(),
   dateRange: z
-    .object({ from: z.string(), to: z.string() })
+    .object({ from: z.string().max(64), to: z.string().max(64) })
     .nullable(),
-  units: z.object({ csvThickness: z.string(), metadata: z.string() }),
+  units: z.object({
+    csvThickness: z.string().max(16),
+    metadata: z.string().max(16),
+  }),
 });
 
 export const ExtractionRequestSchema = z
   .object({
     metadata: MetadataSliceSchema,
-    notes: z.string(),
-    indications: z.array(PtmIndicationResultSchema),
+    notes: z.string().max(4000),
+    indications: z.array(PtmIndicationResultSchema).max(50),
     populationDigest: PopulationDigestSchema,
   })
   .strict();

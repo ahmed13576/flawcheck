@@ -197,4 +197,14 @@ describe("ReportPdfRequestSchema (WR-10 closure)", () => {
     const snap = validRequest().snapshot as Record<string, unknown>;
     expect(ReportSnapshotSchema.safeParse({ ...snap, extra: 1 }).success).toBe(false);
   });
+
+  it("rejects an overlong sign-off name", () => {
+    const bad = validRequest({ signOff: { ...SIGN_OFF, name: "x".repeat(201) } });
+    expect(ReportPdfRequestSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it("rejects overlong snapshot notes", () => {
+    const bad = validRequest({ notes: "x".repeat(4001) });
+    expect(ReportPdfRequestSchema.safeParse(bad).success).toBe(false);
+  });
 });

@@ -1,5 +1,10 @@
 import { getClient } from "@/lib/llm/client";
 import { getReasoningModel } from "@/lib/llm/config";
+import {
+  SPIKE_BODY_MAX_BYTES,
+  bodyErrorResponse,
+  readJsonBody,
+} from "@/lib/api/request-body";
 
 // Node runtime only — never edge (the openai SDK + env reads need Node).
 export const runtime = "nodejs";
@@ -10,9 +15,9 @@ export async function POST(req: Request) {
   // Parse-boundary validation (ASVS V5): reject bad bodies BEFORE any paid call.
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return Response.json({ error: "request body must be valid JSON" }, { status: 400 });
+    body = await readJsonBody(req, SPIKE_BODY_MAX_BYTES);
+  } catch (e) {
+    return bodyErrorResponse(e);
   }
   const prompt = (body as { prompt?: unknown } | null)?.prompt;
   if (typeof prompt !== "string" || prompt.trim().length === 0) {

@@ -39,6 +39,11 @@ import { runFinalLints, sentenceRelayCutoff, numericConsistency } from "@/lib/re
 import { NarrativeRequestSchema, isLlmDisabled } from "@/lib/reasoning/schemas";
 
 import { checkRateLimit, clientIp, rateLimitedResponse } from "@/lib/api/rate-limit";
+import {
+  REASONING_BODY_MAX_BYTES,
+  bodyErrorResponse,
+  readJsonBody,
+} from "@/lib/api/request-body";
 
 export const runtime = "nodejs";
 
@@ -53,9 +58,9 @@ export async function POST(req: Request) {
   // Parse-boundary validation (ASVS V5): reject bad bodies BEFORE anything.
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return Response.json({ error: "request body must be valid JSON" }, { status: 400 });
+    body = await readJsonBody(req, REASONING_BODY_MAX_BYTES);
+  } catch (e) {
+    return bodyErrorResponse(e);
   }
 
   const parsed = NarrativeRequestSchema.safeParse(body);
