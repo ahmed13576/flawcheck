@@ -7,6 +7,7 @@ import {
   ReportPdfRequestSchema,
   ReportSnapshotSchema,
 } from "@/lib/report/snapshot-schema";
+import { MAX_ROWS } from "@/lib/ingest/validate";
 
 const METADATA = {
   od: 219.1,
@@ -205,6 +206,27 @@ describe("ReportPdfRequestSchema (WR-10 closure)", () => {
 
   it("rejects overlong snapshot notes", () => {
     const bad = validRequest({ notes: "x".repeat(4001) });
+    expect(ReportPdfRequestSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it("rejects a register larger than the ingest row cap", () => {
+    const readings = Array.from({ length: MAX_ROWS + 1 }, (_, i) => ({
+      ...READING,
+      readingId: `r-${i}`,
+    }));
+    const bad = validRequest({
+      readings,
+      summary: { total: readings.length, locations: 1, accept: 1, reCheck: 0, fail: 0 },
+    });
+    expect(ReportPdfRequestSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it("rejects more than 50 report indications", () => {
+    const indications = Array.from({ length: 51 }, (_, i) => ({
+      ...INDICATION,
+      id: `ind-${i}`,
+    }));
+    const bad = validRequest({ indications });
     expect(ReportPdfRequestSchema.safeParse(bad).success).toBe(false);
   });
 });

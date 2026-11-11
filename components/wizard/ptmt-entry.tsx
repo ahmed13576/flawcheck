@@ -13,7 +13,11 @@
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { parseNumericCell } from "@/lib/ingest/validate";
-import type { PtmIndication } from "@/lib/ingest/session";
+import {
+  MAX_NOTES_LENGTH,
+  MAX_PTMT_INDICATIONS,
+  type PtmIndication,
+} from "@/lib/ingest/session";
 import { useWizard } from "@/components/wizard/wizard-context";
 
 function PositiveNumberInput({
@@ -138,6 +142,7 @@ function IndicationRow({
           id={`desc-${indication.id}`}
           type="text"
           value={description}
+          maxLength={1000}
           onChange={(event) => {
             setDescription(event.target.value);
             onUpdate({ description: event.target.value });
@@ -181,7 +186,13 @@ export function PtmtEntry({
         <button
           type="button"
           onClick={() => dispatch({ type: "add-indication" })}
-          className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-secondary"
+          disabled={indications.length >= MAX_PTMT_INDICATIONS}
+          title={
+            indications.length >= MAX_PTMT_INDICATIONS
+              ? `Limit reached (${MAX_PTMT_INDICATIONS} indications)`
+              : undefined
+          }
+          className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
         >
           Add indication
         </button>
@@ -195,6 +206,7 @@ export function PtmtEntry({
           id="ptmt-notes"
           value={notes}
           onChange={(event) => onNotes(event.target.value)}
+          maxLength={MAX_NOTES_LENGTH}
           rows={3}
           className="rounded-lg border border-border bg-input px-3 py-2 text-sm"
         />

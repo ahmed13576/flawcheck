@@ -152,4 +152,36 @@ describe("NarrativeRequestSchema caps", () => {
       NarrativeRequestSchema.safeParse(narrative({ evaluatedAt: "x".repeat(101) })).success,
     ).toBe(false);
   });
+
+  it("rejects overlong reading identifiers", () => {
+    for (const patch of [
+      { location: "x".repeat(301) },
+      { cml: "x".repeat(101) },
+      { date: "x".repeat(65) },
+    ]) {
+      expect(
+        NarrativeRequestSchema.safeParse(narrative({}, { ...READING, ...patch })).success,
+      ).toBe(false);
+    }
+  });
+
+  it("rejects more than 10 flags and an overlong citation id", () => {
+    expect(
+      NarrativeRequestSchema.safeParse(
+        narrative({}, { ...READING, flags: Array.from({ length: 11 }, () => "outlier") }),
+      ).success,
+    ).toBe(false);
+    expect(
+      NarrativeRequestSchema.safeParse(
+        narrative({}, { ...READING, citations: ["x".repeat(101)] }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("rejects an overlong indication description", () => {
+    const bad = { ...indication(0), description: "x".repeat(1001) };
+    expect(
+      ExtractionRequestSchema.safeParse(extraction({ indications: [bad] })).success,
+    ).toBe(false);
+  });
 });

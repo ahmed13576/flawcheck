@@ -34,6 +34,7 @@ import {
 } from "@/lib/ingest/validate";
 import {
   assertUnitsDeclared,
+  MAX_PTMT_INDICATIONS,
   type ComponentMetadata,
   type EvaluationResults,
   type EvaluationSession,
@@ -775,6 +776,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       };
 
     case "add-indication": {
+      if (state.ptmt.indications.length >= MAX_PTMT_INDICATIONS) return state;
       const indication: PtmIndication = {
         id: nextIndicationId(state.ptmt.indications),
         method: "PT",

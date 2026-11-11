@@ -13,7 +13,14 @@
  * add ExtractionRequestSchema to this file; these exports are final.
  */
 import { z } from "zod";
-import { ALL_READING_FLAGS, type ReadingResult, type ReadingFlag, type Verdict } from "@/lib/ingest/session";
+import {
+  ALL_READING_FLAGS,
+  MAX_NOTES_LENGTH,
+  MAX_PTMT_INDICATIONS,
+  type ReadingResult,
+  type ReadingFlag,
+  type Verdict,
+} from "@/lib/ingest/session";
 
 /* ------------------------------------------------------------------ */
 /* Reading / indication / metadata mirrors (field-for-field, hand-     */
@@ -172,8 +179,8 @@ export const PopulationDigestSchema = z.object({
 export const ExtractionRequestSchema = z
   .object({
     metadata: MetadataSliceSchema,
-    notes: z.string().max(4000),
-    indications: z.array(PtmIndicationResultSchema).max(50),
+    notes: z.string().max(MAX_NOTES_LENGTH),
+    indications: z.array(PtmIndicationResultSchema).max(MAX_PTMT_INDICATIONS),
     populationDigest: PopulationDigestSchema,
   })
   .strict();

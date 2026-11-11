@@ -9,7 +9,10 @@
  */
 
 export const REASONING_BODY_MAX_BYTES = 512 * 1024;
-export const REPORT_BODY_MAX_BYTES = 25 * 1024 * 1024;
+// The ingest cap is 50,000 rows; a full report snapshot at ~512 bytes per row
+// is about 26 MB, so this ceiling is sized to the row cap rather than the old
+// 25 MB budget.
+export const REPORT_BODY_MAX_BYTES = 64 * 1024 * 1024;
 export const SPIKE_BODY_MAX_BYTES = 64 * 1024;
 
 export class RequestBodyTooLargeError extends Error {
@@ -65,10 +68,14 @@ export async function readJsonBody(req: Request, maxBytes: number): Promise<unkn
   return JSON.parse(text);
 }
 
-/** One error response for both failure modes: 413 for size, 400 for JSON. */
+/** One error response for the three failure modes: 413 for size, 400 for
+ * malformed JSON, and 400 with an honest message for a stream read failure. */
 export function bodyErrorResponse(error: unknown): Response {
   if (error instanceof RequestBodyTooLargeError) {
     return Response.json({ error: error.message }, { status: 413 });
   }
-  return Response.json({ error: "request body must be valid JSON" }, { status: 400 });
+  if (error instanceof SyntaxError) {
+    return Response.json({ error: "request body must be valid JSON" }, { status: 400 });
+  }
+  return Response.json({ error: "could not read request body" }, { status: 400 });
 }

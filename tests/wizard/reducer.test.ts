@@ -675,6 +675,14 @@ describe("wizard reducer — PT/MT indications round-trip (ING-04)", () => {
     expect(state.ptmt.indications).toHaveLength(0);
   });
 
+  it("caps accumulated indications at the shared limit", () => {
+    let state = createInitialState();
+    for (let i = 0; i < 60; i++) {
+      state = wizardReducer(state, { type: "add-indication" });
+    }
+    expect(state.ptmt.indications).toHaveLength(50);
+  });
+
   it("incomplete indication rows (dimension 0) are not triaged", () => {
     // the demo carries 2 complete sample indications; a just-added empty row
     // (dimension still 0) must not reach the triage

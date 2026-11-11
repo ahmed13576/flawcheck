@@ -248,6 +248,7 @@ export function ReportDocument({
               <input
                 id="inspector-name"
                 placeholder="Full name"
+                maxLength={200}
                 value={signOff?.name ?? ""}
                 onChange={(e) =>
                   onSignOffChange?.({ ...(signOff ?? EMPTY_SIGN_OFF), name: e.target.value })
@@ -263,6 +264,7 @@ export function ReportDocument({
               <input
                 id="certification"
                 placeholder="Certification or license"
+                maxLength={200}
                 value={signOff?.certification ?? ""}
                 onChange={(e) =>
                   onSignOffChange?.({ ...(signOff ?? EMPTY_SIGN_OFF), certification: e.target.value })
@@ -295,6 +297,7 @@ export function ReportDocument({
                 id="signoff-signature"
                 placeholder="Sign after reviewing the findings."
                 rows={2}
+                maxLength={200}
                 value={signOff?.signature ?? ""}
                 onChange={(e) =>
                   onSignOffChange?.({ ...(signOff ?? EMPTY_SIGN_OFF), signature: e.target.value })

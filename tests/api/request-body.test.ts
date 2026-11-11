@@ -45,6 +45,37 @@ describe("readJsonBody", () => {
     await expect(readJsonBody(req, LIMIT)).rejects.toBeInstanceOf(RequestBodyTooLargeError);
   });
 
+  it("accepts a body exactly at the limit", async () => {
+    const raw = JSON.stringify({ ok: true });
+    const body = await readJsonBody(post(raw), new TextEncoder().encode(raw).byteLength);
+    expect(body).toEqual({ ok: true });
+  });
+
+  it("rejects a body that lies about a smaller Content-Length", async () => {
+    const req = post(JSON.stringify({ data: "x".repeat(2000) }), {
+      "content-length": "2",
+    });
+    await expect(readJsonBody(req, LIMIT)).rejects.toBeInstanceOf(RequestBodyTooLargeError);
+  });
+
+  it("decodes a multi-byte character split across chunks", async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify({ text: "€" }));
+    const split = bytes.indexOf(0xe2) + 1; // inside the 3-byte euro sign
+    const req = new Request(URL, {
+      method: "POST",
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, split));
+          controller.enqueue(bytes.slice(split));
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    } as RequestInit);
+    const body = await readJsonBody(req, LIMIT);
+    expect(body).toEqual({ text: "€" });
+  });
+
   it("rejects malformed JSON with a SyntaxError", async () => {
     await expect(readJsonBody(post("{ not json"), LIMIT)).rejects.toBeInstanceOf(SyntaxError);
   });

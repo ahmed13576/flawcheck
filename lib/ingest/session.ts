@@ -20,6 +20,12 @@ export type TargetField =
   | "tPrevious"
   | "tank";
 
+/** Hard cap on structured PT/MT indications, shared by the UI, reducer and API
+ * schemas so the form cannot create data the boundary later rejects. */
+export const MAX_PTMT_INDICATIONS = 50;
+/** Hard cap on free-text notes, shared by the textareas and API schemas. */
+export const MAX_NOTES_LENGTH = 4000;
+
 export interface ParsedRow {
   /** 1-based data-row index in original file order (row 1 = first data row). */
   row: number;

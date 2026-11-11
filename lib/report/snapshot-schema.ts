@@ -8,7 +8,12 @@
  * field-for-field. Pure boundary module: imports nothing from components/.
  */
 import { z } from "zod";
-import { ALL_READING_FLAGS } from "@/lib/ingest/session";
+import {
+  ALL_READING_FLAGS,
+  MAX_NOTES_LENGTH,
+  MAX_PTMT_INDICATIONS,
+} from "@/lib/ingest/session";
+import { MAX_ROWS } from "@/lib/ingest/validate";
 
 const finite = z.number().refine((n) => Number.isFinite(n), "must be finite");
 
@@ -126,9 +131,11 @@ export const ReportSnapshotSchema = z
     units: UnitsSchema,
     metadata: ReportMetadataSchema,
     summary: ReportSummarySchema,
-    readings: z.array(ReadingResultSchema).max(10000),
-    indications: z.array(PtmIndicationResultSchema).max(50),
-    notes: z.string().max(4000),
+    // Mirrors the ingest row cap: any register the app accepts must be
+    // reportable, or the two limits would contradict each other.
+    readings: z.array(ReadingResultSchema).max(MAX_ROWS),
+    indications: z.array(PtmIndicationResultSchema).max(MAX_PTMT_INDICATIONS),
+    notes: z.string().max(MAX_NOTES_LENGTH),
     signOff: ReportSignOffSchema.nullable().optional(),
   })
   .strict();
