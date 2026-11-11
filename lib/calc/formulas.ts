@@ -7,9 +7,9 @@
  * - barlow_in_service: API 574 para. 10.5.1.2 —
  *   t_pressure = (P * OD) / (2 * S * E); t_required = t_pressure + FCA
  * - Governing rule (ut-criteria.json governing_t_required / API 574
- *   para. 10.5.1.4): t_required = max(t_pressure, t_structural). A Phase 2
- *   implementation MUST apply this max() — computing only the pressure
- *   formula silently overstates remaining life.
+ *   para. 10.5.1.4): t_required = max(t_pressure, t_structural). This module
+ *   applies the max(); computing only the pressure formula would silently
+ *   overstate remaining life.
  *
  * P and S must share one consistent unit system (MPa or psi) per
  * ut-criteria.json unit_system.pressure — the formulas are dimensionally
