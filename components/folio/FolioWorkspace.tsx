@@ -10,6 +10,7 @@ import {
 import dynamic from "next/dynamic";
 import { useWizard } from "@/components/wizard/wizard-context";
 import { buildReportSnapshot, writeReportSnapshot } from "@/lib/report/session-snapshot";
+import { citationRef } from "@/lib/report/content";
 import {
   DEFAULT_FOLIO_THEME,
   FOLIO_THEME_STORAGE_KEY,
@@ -85,14 +86,20 @@ function FolioColophon() {
             </span>
             <p className="mt-2">
               Deterministic ASME B31.3, API 570, and API 574 evaluation engine paired with Nebius
-              Nemotron engineering reasoning and contrast-checked editorial data design.
+              Nemotron engineering reasoning and clear, high-contrast data design.
             </p>
           </div>
           <div className="colophon-col">
             <span className="micro-upper">Standards &amp; Invariants</span>
-            <p>ASME B31.3 §304.1.2 / §344.3.2 / §344.4.2</p>
-            <p>API 570 §6.3.3 / §7.1 / §7.6</p>
-            <p>API 574 Annex D minimum structural wall</p>
+            <p>{citationRef("asme_b31_3_304_1_2")}</p>
+            <p>
+              {citationRef("asme_b31_3_344_3_2")} / {citationRef("asme_b31_3_344_4_2")}
+            </p>
+            <p>
+              {citationRef("api570_6_3_3_halflife")} /{" "}
+              {citationRef("api570_7_1_2_governing")} / {citationRef("api570_7_6")}
+            </p>
+            <p>{citationRef("api574_annex_d")}</p>
           </div>
           <div className="colophon-col">
             <span className="micro-upper">Data &amp; Cryptography</span>
@@ -164,16 +171,25 @@ export function FolioWorkspace() {
   }, [state.ui.screen, state.csv.rowCount, dispatch]);
 
   // Focus the new stage heading after a transition (and on a restored stage).
+  // Results and report load as dynamic chunks, so retry for a few frames until
+  // the heading actually mounts.
   useEffect(() => {
     if (lastStageRef.current === currentStage) return;
     lastStageRef.current = currentStage;
     window.scrollTo({ top: 0, behavior: "auto" });
-    const frame = requestAnimationFrame(() => {
+    let frame = 0;
+    let attempts = 0;
+    const focusWhenReady = () => {
       const heading = document.querySelector<HTMLElement>(
         ".folio-root [data-screen-heading]",
       );
-      heading?.focus({ preventScroll: true });
-    });
+      if (heading) {
+        heading.focus({ preventScroll: true });
+        return;
+      }
+      if (attempts++ < 20) frame = requestAnimationFrame(focusWhenReady);
+    };
+    frame = requestAnimationFrame(focusWhenReady);
     return () => cancelAnimationFrame(frame);
   }, [currentStage]);
 

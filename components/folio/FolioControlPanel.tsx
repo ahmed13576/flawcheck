@@ -33,6 +33,7 @@ export function FolioControlPanel({
 }: FolioControlPanelProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
+  const triggerRef = useRef<HTMLElement | null>(null);
   const [capabilities, setCapabilities] = useState<CapabilityStatus | null>(null);
   const [capabilitiesUnavailable, setCapabilitiesUnavailable] = useState(false);
 
@@ -44,6 +45,7 @@ export function FolioControlPanel({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      triggerRef.current = document.activeElement as HTMLElement | null;
       if (typeof dialog.showModal === "function") {
         dialog.showModal();
       } else {
@@ -63,7 +65,6 @@ export function FolioControlPanel({
   // returns to the trigger and body scroll is restored on close.
   useEffect(() => {
     if (!open) return;
-    const trigger = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -77,7 +78,7 @@ export function FolioControlPanel({
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
-      trigger?.focus?.({ preventScroll: true });
+      triggerRef.current?.focus?.({ preventScroll: true });
     };
   }, [open]);
 
@@ -105,7 +106,7 @@ export function FolioControlPanel({
   }, [open, capabilities]);
 
   const modeLabel = capabilitiesUnavailable
-    ? "Deterministic fallback (runtime unavailable)"
+    ? "Status unavailable; evaluation still works"
     : capabilities
       ? capabilities.llmMode === "live"
         ? "Live (Nebius Token Factory)"

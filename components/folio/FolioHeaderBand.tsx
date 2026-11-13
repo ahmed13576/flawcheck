@@ -58,10 +58,9 @@ export function FolioHeaderBand({
           <span
             className="band-running"
             id="bandRunning"
-            title={sourceFilename || undefined}
-            aria-label={sourceFilename ? `Register: ${sourceFilename}` : undefined}
+            title={sourceFilename ? `Register: ${sourceFilename}` : undefined}
           >
-            {sourceFilename || "ASME B31.3 · API 570 · API 574"}
+            {sourceFilename ? `Register: ${sourceFilename}` : "ASME B31.3 · API 570 · API 574"}
           </span>
         </div>
 

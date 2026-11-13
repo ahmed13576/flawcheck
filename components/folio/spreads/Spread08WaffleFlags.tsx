@@ -1,24 +1,17 @@
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { WaffleAndFlagsData } from "@/lib/folio/adapters";
+import type { WaffleAndFlagsData } from "@/lib/analytics/folio";
 
 export function Spread08WaffleFlags({ data }: { data: WaffleAndFlagsData }) {
   const { showTooltip, moveTooltip, hideTooltip } = useFolioTooltip();
 
-  const nonAcceptPct =
-    data.totalCmls > 0
-      ? Math.round(
-          ((data.segments[1].count + data.segments[2].count) / data.totalCmls) * 100,
-        )
-      : 0;
+  const { nonAcceptPct, maxFlagCount } = data;
 
   const cellColor = (kind: "nominal" | "recheck" | "fail") => {
     if (kind === "fail") return "var(--vermilion)";
     if (kind === "recheck") return "var(--magenta)";
     return "var(--violet)";
   };
-
-  const maxFlagCount = Math.max(1, ...data.flags.map((f) => f.count));
 
   return (
     <section
@@ -29,7 +22,7 @@ export function Spread08WaffleFlags({ data }: { data: WaffleAndFlagsData }) {
       <div className="spread-container">
         <div className="spread-grid">
           <div className="page-left">
-            <p className="kicker">SPREAD 08 · CML INTEGRITY WAFFLE</p>
+            <p className="kicker">SPREAD 08 · CML DISPOSITION AT A GLANCE</p>
             <h2 id="spread-08-title" className="headline-h2">
               Share of locations demanding action.
             </h2>

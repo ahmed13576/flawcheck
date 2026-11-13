@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { CampaignTrendPackage } from "@/lib/folio/adapters";
+import type { CampaignTrendPackage } from "@/lib/analytics/folio";
 import { formatFixed } from "@/lib/wizard/format";
 
 export function Spread05Timeline({

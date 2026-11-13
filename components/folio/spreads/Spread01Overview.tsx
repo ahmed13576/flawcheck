@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { FolioHeroMetrics, UnitMatrixEntry } from "@/lib/folio/adapters";
+import type { FolioHeroMetrics, UnitMatrixEntry } from "@/lib/analytics/folio";
 import { formatFixed } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { DemoBanner } from "@/components/wizard/demo-banner";
@@ -230,7 +230,7 @@ export function Spread01Overview({
                 <tbody>
                   {entries.slice(0, 40).map((item) => (
                     <tr key={item.cmlId}>
-                      <td className="font-mono">{item.cmlId}</td>
+                      <td className="font-mono break-words">{item.cmlId}</td>
                       <td>{item.tank}</td>
                       <td className="is-num">{formatFixed(item.historicalMinimumMm, 2)}</td>
                       <td className="is-num">{formatFixed(item.tRequiredMm, 2)}</td>

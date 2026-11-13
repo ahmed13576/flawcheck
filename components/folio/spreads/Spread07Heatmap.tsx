@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { HeatmapMatrixCell, HeatmapMatrixData } from "@/lib/folio/adapters";
+import type { HeatmapMatrixCell, HeatmapMatrixData } from "@/lib/analytics/folio";
 import { formatFixed } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 
@@ -171,7 +171,7 @@ export function Spread07Heatmap({
                               className={`hm-cell-btn ${isSelected ? "is-selected" : ""} ${isBelowFilter ? "is-below" : ""}`}
                               style={{ backgroundColor: tone.bg, color: tone.fg }}
                             >
-                              <span className="font-mono text-[10px] opacity-90">{cell.cmlId}</span>
+                              <span className="font-mono break-words text-[10px] opacity-90">{cell.cmlId}</span>
                               <span className="num text-xs font-semibold">
                                 {formatFixed(cell.tActualMm, 2)}
                               </span>

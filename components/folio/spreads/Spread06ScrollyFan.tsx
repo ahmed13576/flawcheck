@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { LimitingFanPackage } from "@/lib/folio/adapters";
+import type { LimitingFanPackage } from "@/lib/analytics/folio";
 import { formatFixed } from "@/lib/wizard/format";
 
 type ScrollyMode = "all" | "worst1" | "guardband" | "fastest";
@@ -268,7 +268,7 @@ export function Spread06ScrollyFan({
                       className="inline-block h-2.5 w-2.5"
                       style={{ backgroundColor: strokePalette[idx % strokePalette.length] }}
                     />
-                    <span className="font-mono text-[var(--ink)]">{s.cmlId}</span>
+                    <span className="font-mono break-words text-[var(--ink)]">{s.cmlId}</span>
                   </button>
                 ))}
               </div>

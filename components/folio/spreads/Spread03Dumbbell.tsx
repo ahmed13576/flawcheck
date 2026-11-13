@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { DumbbellItem } from "@/lib/folio/adapters";
+import type { DumbbellItem } from "@/lib/analytics/folio";
 import { formatFixed } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 
@@ -228,7 +228,7 @@ export function Spread03Dumbbell({
                 <tbody>
                   {visibleItems.map((item) => (
                     <tr key={item.cmlId}>
-                      <td className="font-mono">{item.cmlId}</td>
+                      <td className="font-mono break-words">{item.cmlId}</td>
                       <td className="is-num">{formatFixed(item.baselineMm, 2)}</td>
                       <td className="is-num">{formatFixed(item.latestMm, 2)}</td>
                       <td className="is-num">{formatFixed(item.tRequiredMm, 2)}</td>

@@ -14,8 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FlawCheck",
-  description: "NDT Inspection Copilot",
+  title: "FlawCheck · NDT Inspection Copilot",
+  description:
+    "Deterministic NDT inspection analytics for ultrasonic thickness and PT/MT data.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

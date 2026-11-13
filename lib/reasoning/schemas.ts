@@ -227,13 +227,45 @@ export function isLlmDisabled(): boolean {
 /* SSE frame union — the full typed protocol                           */
 /* ------------------------------------------------------------------ */
 
+export const NarrativeFrameSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("meta"), model: z.string().min(1) }),
+  z.object({ type: z.literal("delta"), text: z.string() }),
+  z.object({
+    type: z.literal("usage"),
+    promptTokens: z.number().int(),
+    completionTokens: z.number().int(),
+    latencyMs: z.number().int(),
+    model: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("rejected"),
+    reason: z.enum(["numeric_lint", "verdict_lint", "citation_lint", "verbatim_lint"]),
+    fallback: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("fallback"),
+    fallback: z.string().min(1),
+    reason: z.literal("llm_disabled"),
+  }),
+  z.object({ type: z.literal("error"), message: z.string().min(1) }),
+]);
+
 export type NarrativeRequest = z.infer<typeof NarrativeRequestSchema>;
+export type NarrativeFrame = z.infer<typeof NarrativeFrameSchema>;
 export type ExtractionResult = z.infer<typeof ExtractionResultSchema>;
 export type { ReadingResult, ReadingFlag, Verdict };
 
-// The browser imports this parser directly from ./frames so the zod schema
-// package stays out of the client bundle.
-export {
-  parseNarrativeFrame,
-  type NarrativeFrame,
-} from "@/lib/reasoning/frames";
+/**
+ * Parse one SSE `data:` payload into a typed frame (client helper — 03-01
+ * Task 2's tracer glue reads the stream with this; returns null for the
+ * `[DONE]` sentinel or any unparseable payload).
+ */
+export function parseNarrativeFrame(payload: string): NarrativeFrame | null {
+  if (payload.trim() === "[DONE]") return null;
+  try {
+    const parsed = NarrativeFrameSchema.safeParse(JSON.parse(payload));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}

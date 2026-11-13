@@ -61,9 +61,9 @@ export function buildHeroMetrics(
     )[0];
     minObservedMm = worstByMin.historicalMinimumMm;
     governingCmlId = worstByMin.cmlId;
-    const positiveOrZeroRates = summaries.map((s) => s.governingRateMmYr);
-    if (positiveOrZeroRates.length > 0) {
-      maxCr = Math.max(...positiveOrZeroRates);
+    const governingRates = summaries.map((s) => s.governingRateMmYr);
+    if (governingRates.length > 0) {
+      maxCr = Math.max(...governingRates);
     }
   }
 
@@ -192,6 +192,90 @@ export function buildTankSummaries(readings: ReadingResult[]): TankSummaryRow[] 
       };
     })
     .sort((a, b) => b.fail - a.fail || b.reCheck - a.reCheck || a.tank.localeCompare(b.tank));
+}
+
+export interface DispositionMix {
+  acceptPct: number;
+  reCheckPct: number;
+  failPct: number;
+}
+
+/** Overall verdict percentages for the disposition spread. */
+export function buildDispositionMix(summary: {
+  total: number;
+  accept: number;
+  reCheck: number;
+  fail: number;
+}): DispositionMix {
+  const total = Math.max(1, summary.total);
+  return {
+    acceptPct: (summary.accept / total) * 100,
+    reCheckPct: (summary.reCheck / total) * 100,
+    failPct: (summary.fail / total) * 100,
+  };
+}
+
+export interface RotatedBarScope {
+  label: string;
+  accept: number;
+  reCheck: number;
+  fail: number;
+  total: number;
+}
+
+export interface RotatedBar {
+  id: "accept" | "re_check" | "fail";
+  label: string;
+  value: number;
+  fill: string;
+  onFill: string;
+  ratio: number;
+  topClipPct: number;
+  pctOfScope: number;
+}
+
+/**
+ * Chart geometry for the rotated-numeral verdict columns. These are display
+ * ratios; every verdict count still comes from the evaluation result.
+ */
+export function buildRotatedBars(active: RotatedBarScope): {
+  bars: RotatedBar[];
+  maxVal: number;
+} {
+  const definitions = [
+    {
+      id: "accept" as const,
+      label: "Accepted readings",
+      value: active.accept,
+      fill: "var(--violet)",
+      onFill: "var(--on-violet)",
+    },
+    {
+      id: "re_check" as const,
+      label: "Re-check readings",
+      value: active.reCheck,
+      fill: "var(--magenta)",
+      onFill: "var(--on-magenta)",
+    },
+    {
+      id: "fail" as const,
+      label: "Fail readings",
+      value: active.fail,
+      fill: "var(--vermilion)",
+      onFill: "var(--on-vermilion)",
+    },
+  ];
+  const maxVal = Math.max(1, ...definitions.map((bar) => bar.value));
+  const bars = definitions.map((bar) => {
+    const ratio = Math.max(0.02, bar.value / maxVal);
+    return {
+      ...bar,
+      ratio,
+      topClipPct: Math.round((1 - ratio) * 100),
+      pctOfScope: active.total > 0 ? (bar.value / active.total) * 100 : 0,
+    };
+  });
+  return { bars, maxVal };
 }
 
 export interface DumbbellItem {
@@ -378,6 +462,8 @@ export interface WaffleAndFlagsData {
   totalCmls: number;
   flags: FlagDistributionRow[];
   totalReadings: number;
+  nonAcceptPct: number;
+  maxFlagCount: number;
 }
 
 const FLAG_META: Record<ReadingFlag, { label: string; severity: "critical" | "warning" | "info" }> = {
@@ -476,7 +562,19 @@ export function buildWaffleAndFlags(
     }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
-  return { segments, cells, totalCmls, flags, totalReadings };
+  const nonAcceptPct =
+    totalCmls > 0 ? roundTo(((recheckCount + failCount) / totalCmls) * 100, 1) : 0;
+  const maxFlagCount = Math.max(1, ...flags.map((flag) => flag.count));
+
+  return {
+    segments,
+    cells,
+    totalCmls,
+    flags,
+    totalReadings,
+    nonAcceptPct,
+    maxFlagCount,
+  };
 }
 
 export interface ScatterPoint {

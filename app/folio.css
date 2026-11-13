@@ -525,7 +525,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: clamp(140px, 28vw, 420px);
+  max-width: clamp(180px, 26vw, 420px);
   min-width: 0;
 }
 .band-stage-nav {
@@ -712,7 +712,7 @@
   pointer-events: none;
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 1359px) {
   .pager-desktop, .pager-label, #bandFolioRight, .band-sep {
     display: none;
   }

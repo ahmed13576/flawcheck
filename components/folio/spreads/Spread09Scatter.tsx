@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { OlsRegressionResult, ScatterPoint } from "@/lib/folio/adapters";
+import type { OlsRegressionResult, ScatterPoint } from "@/lib/analytics/folio";
 import { formatFixed } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 

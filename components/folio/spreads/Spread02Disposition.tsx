@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { TankSummaryRow } from "@/lib/folio/adapters";
+import {
+  buildDispositionMix,
+  type TankSummaryRow,
+} from "@/lib/analytics/folio";
 import { formatFixed } from "@/lib/wizard/format";
 
 type SortCol = "tank" | "total" | "acceptPct" | "fail" | "minThicknessMm";
@@ -37,10 +40,8 @@ export function Spread02Disposition({
     }
   };
 
-  const total = Math.max(1, totalSummary.total);
-  const acceptPct = (totalSummary.accept / total) * 100;
-  const recheckPct = (totalSummary.reCheck / total) * 100;
-  const failPct = (totalSummary.fail / total) * 100;
+  const { acceptPct, reCheckPct: recheckPct, failPct } =
+    buildDispositionMix(totalSummary);
 
   return (
     <section

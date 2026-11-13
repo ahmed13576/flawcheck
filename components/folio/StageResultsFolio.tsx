@@ -13,7 +13,12 @@ import { PtmtTriageList } from "@/components/wizard/ptmt-triage-list";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { filterReadings, FILTER_RESET_PAGE, type ResultsTab } from "@/components/wizard/screen-results";
 import { formatEvaluatedAt } from "@/lib/wizard/format";
-import { buildReportSnapshot, writeReportSnapshot } from "@/lib/report/session-snapshot";
+import {
+  buildReportSnapshot,
+  readReportSnapshot,
+  withSignOff,
+  writeReportSnapshot,
+} from "@/lib/report/session-snapshot";
 import { buildAuditSteps, computeInputHash, writeReportAudit } from "@/lib/report/audit";
 import {
   REPORT_UNIT_ASSUMPTION_COPY,
@@ -32,7 +37,7 @@ import {
   buildTankSummaries,
   buildUnitMatrixEntries,
   buildWaffleAndFlags,
-} from "@/lib/folio/adapters";
+} from "@/lib/analytics/folio";
 import { Spread01Overview } from "@/components/folio/spreads/Spread01Overview";
 import { Spread02Disposition } from "@/components/folio/spreads/Spread02Disposition";
 
@@ -261,7 +266,16 @@ export function StageResultsFolio({
 
   const handleSaveReview = () => {
     const snapshot = buildReportSnapshot(state, state.ui.evaluatedAt);
-    if (snapshot) writeReportSnapshot(snapshot);
+    if (snapshot) {
+      // Keep a sign-off that belongs to this evaluation; a new evaluation
+      // starts unsigned so the inspector has to sign the new numbers.
+      const stored = readReportSnapshot();
+      const signed =
+        stored?.evaluatedAt === snapshot.evaluatedAt && stored.signOff
+          ? withSignOff(snapshot, stored.signOff)
+          : snapshot;
+      writeReportSnapshot(signed);
+    }
     setSavedVisible(true);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => setSavedVisible(false), 2500);

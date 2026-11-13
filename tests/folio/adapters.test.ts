@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { createDemoSession } from "@/lib/demo/demo-scenario";
 import { createInitialState, wizardReducer } from "@/lib/wizard/reducer";
 import type { EvaluationResults } from "@/lib/ingest/session";
 import {
+  buildDispositionMix,
   buildDumbbellItems,
   buildHeatmapMatrix,
   buildHeroMetrics,
+  buildRotatedBars,
   buildUnitMatrixEntries,
   buildWaffleAndFlags,
   buildScatterRegression,
-} from "@/lib/folio/adapters";
+} from "@/lib/analytics/folio";
 
 /**
  * The Folio adapters are presentation-only: every number must come from the
@@ -68,6 +69,26 @@ describe("Folio adapters — engine parity", () => {
     expect(waffle.segments.reduce((sum, segment) => sum + segment.count, 0)).toBe(
       waffle.totalCmls,
     );
+    expect(waffle.nonAcceptPct).toBeGreaterThanOrEqual(0);
+    expect(waffle.nonAcceptPct).toBeLessThanOrEqual(100);
+    expect(waffle.maxFlagCount).toBeGreaterThanOrEqual(1);
+
+    const mix = buildDispositionMix(results.summary);
+    expect(mix.acceptPct + mix.reCheckPct + mix.failPct).toBeCloseTo(100, 3);
+
+    const rotated = buildRotatedBars({
+      label: "All",
+      accept: results.summary.accept,
+      reCheck: results.summary.reCheck,
+      fail: results.summary.fail,
+      total: results.summary.total,
+    });
+    for (const bar of rotated.bars) {
+      expect(bar.ratio).toBeGreaterThanOrEqual(0.02);
+      expect(bar.ratio).toBeLessThanOrEqual(1);
+      expect(bar.topClipPct).toBeGreaterThanOrEqual(0);
+      expect(bar.topClipPct).toBeLessThanOrEqual(100);
+    }
 
     const heatmap = buildHeatmapMatrix(results.readings);
     expect(heatmap.items.length).toBeGreaterThan(0);

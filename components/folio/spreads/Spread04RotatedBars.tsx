@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
-import type { TankSummaryRow } from "@/lib/folio/adapters";
+import { buildRotatedBars, type TankSummaryRow } from "@/lib/analytics/folio";
 
 export function Spread04RotatedBars({
   tankRows,
@@ -42,30 +42,7 @@ export function Spread04RotatedBars({
     };
   }, [selectedTank, tankRows, totalSummary]);
 
-  const maxVal = Math.max(1, active.accept, active.reCheck, active.fail);
-  const bars = [
-    {
-      id: "accept",
-      label: "Accepted readings",
-      value: active.accept,
-      fill: "var(--violet)",
-      onFill: "var(--on-violet)",
-    },
-    {
-      id: "re_check",
-      label: "Re-check readings",
-      value: active.reCheck,
-      fill: "var(--magenta)",
-      onFill: "var(--on-magenta)",
-    },
-    {
-      id: "fail",
-      label: "Fail readings",
-      value: active.fail,
-      fill: "var(--vermilion)",
-      onFill: "var(--on-vermilion)",
-    },
-  ];
+  const { bars } = buildRotatedBars(active);
 
   return (
     <section
@@ -76,7 +53,7 @@ export function Spread04RotatedBars({
       <div className="spread-container">
         <div className="spread-grid">
           <div className="page-left">
-            <p className="kicker">SPREAD 04 · ROTATED-NUMERAL VERDICT VOLUME</p>
+            <p className="kicker">SPREAD 04 · VERDICT VOLUME BY COMPONENT</p>
             <h2 id="spread-04-title" className="headline-h2">
               Verdict volume by component scope.
             </h2>
@@ -127,8 +104,6 @@ export function Spread04RotatedBars({
 
             <div className="rot-bars-stage">
               {bars.map((bar) => {
-                const ratio = Math.max(0.02, bar.value / maxVal);
-                const topClipPct = Math.round((1 - ratio) * 100);
                 const formatted = bar.value.toLocaleString("en-US");
                 return (
                   <button
@@ -140,7 +115,7 @@ export function Spread04RotatedBars({
                         {
                           category: active.label,
                           value: `${formatted} ${bar.label}`,
-                          subtitle: `${active.total > 0 ? ((bar.value / active.total) * 100).toFixed(1) : "0.0"}% of scope`,
+                          subtitle: `${bar.pctOfScope.toFixed(1)}% of scope`,
                         },
                         e.clientX,
                         e.clientY,
@@ -153,7 +128,7 @@ export function Spread04RotatedBars({
                       className="rot-bar-fill"
                       style={{
                         backgroundColor: bar.fill,
-                        transform: `scaleY(${bar.value === 0 ? 0.01 : ratio})`,
+                        transform: `scaleY(${bar.value === 0 ? 0.01 : bar.ratio})`,
                       }}
                     />
                     <span className="rot-num-anchor">
@@ -161,7 +136,7 @@ export function Spread04RotatedBars({
                     </span>
                     <span
                       className="rot-bar-clip"
-                      style={{ clipPath: `inset(${topClipPct}% 0 0 0)` }}
+                      style={{ clipPath: `inset(${bar.topClipPct}% 0 0 0)` }}
                       aria-hidden="true"
                     >
                       <span className="rot-num-anchor">
