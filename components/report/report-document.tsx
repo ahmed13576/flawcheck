@@ -154,9 +154,13 @@ export function ReportDocument({
         >
           <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium">Report ready</p>
+            <p className="text-sm font-medium">
+              {isSignOffComplete(signOff) ? "Signed off" : "Report ready"}
+            </p>
             <p className="text-xs text-muted-foreground">
-              Sign off to enable PDF export and printing.
+              {isSignOffComplete(signOff)
+                ? "PDF export and printing are enabled."
+                : "Sign off to enable PDF export and printing."}
             </p>
           </div>
         </section>

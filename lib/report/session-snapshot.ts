@@ -152,3 +152,38 @@ export function readReportSnapshot(): ReportSnapshot | null {
     return null; // corrupt payload or storage error → the route redirects home
   }
 }
+
+/**
+ * Sign-off storage is shared by the in-page report stage and the /report
+ * fallback so both surfaces read and write the same four fields under one key.
+ */
+export const REPORT_SIGN_OFF_KEY = "flawcheck:report-signoff:v1";
+
+export function readReportSignOff(): ReportSignOff | null {
+  if (typeof sessionStorage === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(REPORT_SIGN_OFF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ReportSignOff>;
+    if (
+      typeof parsed.name === "string" &&
+      typeof parsed.certification === "string" &&
+      typeof parsed.date === "string" &&
+      typeof parsed.signature === "string"
+    ) {
+      return parsed as ReportSignOff;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeReportSignOff(signOff: ReportSignOff): void {
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.setItem(REPORT_SIGN_OFF_KEY, JSON.stringify(signOff));
+  } catch {
+    // sessionStorage full/unavailable — the in-memory sign-off still works
+  }
+}

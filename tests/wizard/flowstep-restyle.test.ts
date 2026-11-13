@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Home from "@/app/page";
+import Home from "@/components/wizard/legacy-wizard-root";
 import { DemoBanner } from "@/components/wizard/demo-banner";
 import { StepIndicator } from "@/components/wizard/step-indicator";
 import { WizardProvider, useWizard } from "@/components/wizard/wizard-context";

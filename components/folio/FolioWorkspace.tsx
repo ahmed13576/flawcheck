@@ -1,0 +1,324 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import dynamic from "next/dynamic";
+import { useWizard } from "@/components/wizard/wizard-context";
+import { buildReportSnapshot, writeReportSnapshot } from "@/lib/report/session-snapshot";
+import {
+  DEFAULT_FOLIO_THEME,
+  FOLIO_THEME_STORAGE_KEY,
+  getStoredFolioTheme,
+  type FolioThemeId,
+} from "@/lib/folio/themes";
+import { FolioTooltipProvider } from "@/components/folio/FolioTooltip";
+import { FolioHeaderBand, type FolioStageId } from "@/components/folio/FolioHeaderBand";
+import { FolioControlPanel } from "@/components/folio/FolioControlPanel";
+import { StageIngest } from "@/components/folio/StageIngest";
+import { StageReview } from "@/components/folio/StageReview";
+
+const StageResultsFolio = dynamic(
+  () =>
+    import("@/components/folio/StageResultsFolio").then(
+      (mod) => mod.StageResultsFolio,
+    ),
+  {
+    ssr: false,
+    loading: () => <StageLoading label="Loading the analytics spreads…" />,
+  },
+);
+
+const StageReport = dynamic(
+  () =>
+    import("@/components/folio/StageReport").then((mod) => mod.StageReport),
+  {
+    ssr: false,
+    loading: () => <StageLoading label="Loading the report preview…" />,
+  },
+);
+
+function subscribeNoop(): () => void {
+  return () => {};
+}
+
+function serverTheme(): FolioThemeId {
+  return DEFAULT_FOLIO_THEME;
+}
+
+function StageLoading({ label }: { label: string }) {
+  return (
+    <div className="spread spread--hero" role="status" aria-live="polite">
+      <div className="spread-container">
+        <p className="mono-meta">{label}</p>
+      </div>
+    </div>
+  );
+}
+
+function GridOverlay({ active }: { active: boolean }) {
+  return (
+    <div className={`grid-overlay ${active ? "is-on" : ""}`} aria-hidden="true">
+      <div className="grid-overlay-inner">
+        {Array.from({ length: 12 }, (_, idx) => (
+          <div key={idx} className="grid-overlay-col" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FolioColophon() {
+  return (
+    <footer className="colophon" role="contentinfo">
+      <div className="spread-container">
+        <div className="colophon-grid">
+          <div className="colophon-col">
+            <span className="logotype logotype--footer">
+              <span className="logotype-brand">FlawCheck</span>
+              <span className="logotype-rule" aria-hidden="true" />
+              <span className="logotype-title">Folio Analytics</span>
+            </span>
+            <p className="mt-2">
+              Deterministic ASME B31.3, API 570, and API 574 evaluation engine paired with Nebius
+              Nemotron engineering reasoning and contrast-checked editorial data design.
+            </p>
+          </div>
+          <div className="colophon-col">
+            <span className="micro-upper">Standards &amp; Invariants</span>
+            <p>ASME B31.3 §304.1.2 / §344.3.2 / §344.4.2</p>
+            <p>API 570 §6.3.3 / §7.1 / §7.6</p>
+            <p>API 574 Annex D minimum structural wall</p>
+          </div>
+          <div className="colophon-col">
+            <span className="micro-upper">Data &amp; Cryptography</span>
+            <p>Local CSV parsing &amp; validation up to 25 MB / 50,000 rows</p>
+            <p>Canonical CSV &amp; PDF bound by WebCrypto SHA-256 register seal</p>
+          </div>
+          <div className="colophon-col">
+            <span className="micro-upper">Keyboard &amp; Print</span>
+            <p>Press G for 12-column grid · J / K to step Spreads 01–10</p>
+            <p>7 contrast-checked themes via Control panel · Print CSS isolated</p>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+export function FolioWorkspace() {
+  const { state, dispatch } = useWizard();
+  // Tie the open report to the evaluation it was opened for, so a new
+  // evaluation (or a reset) closes it without a state-syncing effect.
+  const [reportFor, setReportFor] = useState<string | null>(null);
+  // Hydration-safe: the server snapshot is the default palette; the saved
+  // choice appears after hydration. An explicit selection wins immediately.
+  const storedTheme = useSyncExternalStore(
+    subscribeNoop,
+    getStoredFolioTheme,
+    serverTheme,
+  );
+  const [selectedTheme, setSelectedTheme] = useState<FolioThemeId | null>(null);
+  const theme = selectedTheme ?? storedTheme;
+  const [controlPanelOpen, setControlPanelOpen] = useState(false);
+  const [showGrid, setShowGrid] = useState(false);
+  const [activeSpreadIndex, setActiveSpreadIndex] = useState(0);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const lastStageRef = useRef<FolioStageId | null>(null);
+
+  const hasRows = state.csv.rowCount > 0;
+  const hasResults = Boolean(state.results && state.results.readings.length > 0);
+  const reportOpen =
+    hasResults && reportFor !== null && reportFor === state.ui.evaluatedAt;
+  const currentStage: FolioStageId = reportOpen ? 4 : state.ui.screen;
+
+  const handleSelectTheme = useCallback((nextTheme: FolioThemeId) => {
+    setSelectedTheme(nextTheme);
+    try {
+      window.localStorage.setItem(FOLIO_THEME_STORAGE_KEY, nextTheme);
+    } catch {
+      // session-only preference
+    }
+  }, []);
+
+  // 03-00b Task 1: keep the direct-URL /report fallback reviewable. Write only
+  // when a new evaluation result exists; state-only changes must not churn the
+  // snapshot or overwrite a signed copy.
+  const results = state.results;
+  useEffect(() => {
+    if (!results || results.readings.length === 0) return;
+    const snapshot = buildReportSnapshot(state, state.ui.evaluatedAt);
+    if (snapshot) writeReportSnapshot(snapshot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [results, state.ui.evaluatedAt]);
+
+  // Screen 2/3/4 require a parsed session; if state was lost, fall back to 1.
+  useEffect(() => {
+    if (state.ui.screen !== 1 && state.csv.rowCount === 0) {
+      dispatch({ type: "set-screen", screen: 1 });
+    }
+  }, [state.ui.screen, state.csv.rowCount, dispatch]);
+
+  // Focus the new stage heading after a transition (and on a restored stage).
+  useEffect(() => {
+    if (lastStageRef.current === currentStage) return;
+    lastStageRef.current = currentStage;
+    window.scrollTo({ top: 0, behavior: "auto" });
+    const frame = requestAnimationFrame(() => {
+      const heading = document.querySelector<HTMLElement>(
+        ".folio-root [data-screen-heading]",
+      );
+      heading?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [currentStage]);
+
+  const jumpToSpread = useCallback((idx: number) => {
+    const clamped = Math.max(0, Math.min(9, idx));
+    const num = String(clamped + 1).padStart(2, "0");
+    const target = document.getElementById(`spread-${num}`);
+    if (target) {
+      setActiveSpreadIndex(clamped);
+      const y = target.getBoundingClientRect().top + window.scrollY - 44;
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    }
+  }, []);
+
+  // Track scroll progress + active spread index in Results stage.
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+      setScrollProgress(Math.max(0, Math.min(1, window.scrollY / maxScroll)));
+
+      if (currentStage === 3) {
+        const markerY = window.innerHeight * 0.35;
+        let currentIdx = 0;
+        for (let i = 0; i < 10; i++) {
+          const el = document.getElementById(
+            `spread-${String(i + 1).padStart(2, "0")}`,
+          );
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            if (rect.top <= markerY) currentIdx = i;
+          }
+        }
+        setActiveSpreadIndex(currentIdx);
+      }
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [currentStage]);
+
+  // Global shortcuts: G toggles the grid, J/K step spreads in Results.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === "g" || e.key === "G") {
+        e.preventDefault();
+        setShowGrid((prev) => !prev);
+      } else if (currentStage === 3 && (e.key === "j" || e.key === "J")) {
+        e.preventDefault();
+        jumpToSpread(activeSpreadIndex + 1);
+      } else if (currentStage === 3 && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        jumpToSpread(activeSpreadIndex - 1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [currentStage, activeSpreadIndex, jumpToSpread]);
+
+  const handleSelectStage = (stage: FolioStageId) => {
+    if (stage === 4) {
+      if (hasResults) setReportFor(state.ui.evaluatedAt);
+      return;
+    }
+    setReportFor(null);
+    if (stage === 1) {
+      dispatch({ type: "set-screen", screen: 1 });
+    } else if (stage === 2 && hasRows) {
+      dispatch({ type: "set-screen", screen: 2 });
+    } else if (stage === 3 && hasResults) {
+      dispatch({ type: "set-screen", screen: 3 });
+    }
+  };
+
+  return (
+    <div className="folio-root" data-theme={theme}>
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
+      <FolioHeaderBand
+        currentStage={currentStage}
+        hasRows={hasRows}
+        hasResults={hasResults}
+        activeSpreadIndex={activeSpreadIndex}
+        scrollProgress={scrollProgress}
+        controlPanelOpen={controlPanelOpen}
+        sourceFilename={state.source.filename}
+        onSelectStage={handleSelectStage}
+        onSelectSpread={jumpToSpread}
+        onToggleControlPanel={() => setControlPanelOpen((prev) => !prev)}
+      />
+
+      <GridOverlay active={showGrid} />
+
+      <main id="main-content">
+        {currentStage === 1 && <StageIngest />}
+        {currentStage === 2 && <StageReview />}
+        {currentStage === 3 && (
+          <StageResultsFolio
+            onOpenReport={() => setReportFor(state.ui.evaluatedAt)}
+          />
+        )}
+        {currentStage === 4 && (
+          <StageReport
+            onBackToResults={() => {
+              setReportFor(null);
+              dispatch({ type: "set-screen", screen: 3 });
+            }}
+          />
+        )}
+      </main>
+
+      <FolioColophon />
+
+      <FolioControlPanel
+        open={controlPanelOpen}
+        theme={theme}
+        showGrid={showGrid}
+        onClose={() => setControlPanelOpen(false)}
+        onSelectTheme={handleSelectTheme}
+        onToggleGrid={() => setShowGrid((prev) => !prev)}
+      />
+    </div>
+  );
+}
+
+export function FolioApp() {
+  return (
+    <FolioTooltipProvider>
+      <FolioWorkspace />
+    </FolioTooltipProvider>
+  );
+}
+
+export default FolioApp;

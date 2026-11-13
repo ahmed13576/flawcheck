@@ -470,7 +470,7 @@ export function ResultsTable({
                   >
                     <td className={`border border-border px-3 py-2 ${STICKY_LEFT_TD}`}>
                       <span
-                        className="block max-w-[14rem] truncate"
+                        className="block max-w-[14rem] break-words"
                         title={reading.cml ?? reading.location}
                       >
                         {reading.cml ?? reading.location}

@@ -13,7 +13,8 @@
  */
 import { useSyncExternalStore } from "react";
 import { safeTailHold } from "@/lib/reasoning/tokenizer";
-import { parseNarrativeFrame, type NarrativeRequest } from "@/lib/reasoning/schemas";
+import { parseNarrativeFrame } from "@/lib/reasoning/frames";
+import type { NarrativeRequest } from "@/lib/reasoning/schemas";
 
 export type NarrativeKey = string;
 

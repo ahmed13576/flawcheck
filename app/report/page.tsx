@@ -13,7 +13,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
+  readReportSignOff,
   readReportSnapshot,
+  writeReportSignOff,
   writeReportSnapshot,
   withSignOff,
   type ReportSignOff,
@@ -21,8 +23,6 @@ import {
 import { readReportAudit } from "@/lib/report/audit";
 import type { ReportAudit } from "@/lib/report/audit";
 import { ReportDocument } from "@/components/report/report-document";
-
-const SIGN_OFF_KEY = "flawcheck:report-signoff:v1";
 
 /** No external subscription: hydration itself is the only transition we need. */
 function subscribeNoop(): () => void {
@@ -33,33 +33,6 @@ function hydratedSnapshot(): boolean {
 }
 function serverSnapshot(): boolean {
   return false;
-}
-
-function readSignOff(): ReportSignOff | null {
-  try {
-    const raw = sessionStorage.getItem(SIGN_OFF_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ReportSignOff>;
-    if (
-      typeof parsed.name === "string" &&
-      typeof parsed.certification === "string" &&
-      typeof parsed.date === "string" &&
-      typeof parsed.signature === "string"
-    ) {
-      return parsed as ReportSignOff;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function writeSignOff(signOff: ReportSignOff): void {
-  try {
-    sessionStorage.setItem(SIGN_OFF_KEY, JSON.stringify(signOff));
-  } catch {
-    // sessionStorage full/unavailable — sign-off stays session-only in memory
-  }
 }
 
 export default function ReportPage() {
@@ -80,7 +53,7 @@ export default function ReportPage() {
   const [signOffSeeded, setSignOffSeeded] = useState(false);
   if (hydrated && !signOffSeeded) {
     setSignOffSeeded(true);
-    setSignOff(readSignOff());
+    setSignOff(readReportSignOff());
   }
 
   const [pdfPending, setPdfPending] = useState(false);
@@ -124,7 +97,7 @@ export default function ReportPage() {
 
   const changeSignOff = (next: ReportSignOff) => {
     setSignOff(next);
-    writeSignOff(next);
+    writeReportSignOff(next);
   };
 
   const downloadPdf = async () => {

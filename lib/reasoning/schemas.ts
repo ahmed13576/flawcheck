@@ -202,10 +202,11 @@ export interface ExtractionResponse {
 /**
  * LLM availability gate — SINGLE definition (03-02; the narrative route
  * re-exports it for its 03-01 tests): true when the explicit kill-switch is
- * set OR no API key is configured. Naming per 03-RESEARCH assumption A4
- * (FLAWCHECK_DISABLE_LLM).
+ * set OR the routing config is incomplete. A key without both model IDs must
+ * take the deterministic fallback instead of reaching a provider call that
+ * would 502. Naming per 03-RESEARCH assumption A4 (FLAWCHECK_DISABLE_LLM).
  */
-function isPlaceholderEnv(value: string | undefined): boolean {
+export function isPlaceholderEnv(value: string | undefined): boolean {
   if (!value) return true;
   const normalized = value.trim().toUpperCase();
   return normalized === "" || normalized.startsWith("REPLACE_WITH_") || normalized.includes("PLACEHOLDER") || normalized.includes("YOUR-") || normalized.includes("YOUR_");
@@ -213,52 +214,26 @@ function isPlaceholderEnv(value: string | undefined): boolean {
 
 export function isLlmDisabled(): boolean {
   const kill = process.env.FLAWCHECK_DISABLE_LLM;
-  return kill === "1" || kill === "true" || isPlaceholderEnv(process.env.NEBIUS_API_KEY);
+  return (
+    kill === "1" ||
+    kill === "true" ||
+    isPlaceholderEnv(process.env.NEBIUS_API_KEY) ||
+    isPlaceholderEnv(process.env.NEBIUS_MODEL_REASONING) ||
+    isPlaceholderEnv(process.env.NEBIUS_MODEL_EXTRACTION)
+  );
 }
 
 /* ------------------------------------------------------------------ */
 /* SSE frame union — the full typed protocol                           */
 /* ------------------------------------------------------------------ */
 
-export const NarrativeFrameSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("meta"), model: z.string().min(1) }),
-  z.object({ type: z.literal("delta"), text: z.string() }),
-  z.object({
-    type: z.literal("usage"),
-    promptTokens: z.number().int(),
-    completionTokens: z.number().int(),
-    latencyMs: z.number().int(),
-    model: z.string().min(1),
-  }),
-  z.object({
-    type: z.literal("rejected"),
-    reason: z.enum(["numeric_lint", "verdict_lint", "citation_lint", "verbatim_lint"]),
-    fallback: z.string().min(1),
-  }),
-  z.object({
-    type: z.literal("fallback"),
-    fallback: z.string().min(1),
-    reason: z.literal("llm_disabled"),
-  }),
-  z.object({ type: z.literal("error"), message: z.string().min(1) }),
-]);
-
 export type NarrativeRequest = z.infer<typeof NarrativeRequestSchema>;
-export type NarrativeFrame = z.infer<typeof NarrativeFrameSchema>;
 export type ExtractionResult = z.infer<typeof ExtractionResultSchema>;
 export type { ReadingResult, ReadingFlag, Verdict };
 
-/**
- * Parse one SSE `data:` payload into a typed frame (client helper — 03-01
- * Task 2's tracer glue reads the stream with this; returns null for the
- * `[DONE]` sentinel or any unparseable payload).
- */
-export function parseNarrativeFrame(payload: string): NarrativeFrame | null {
-  if (payload.trim() === "[DONE]") return null;
-  try {
-    const parsed = NarrativeFrameSchema.safeParse(JSON.parse(payload));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
+// The browser imports this parser directly from ./frames so the zod schema
+// package stays out of the client bundle.
+export {
+  parseNarrativeFrame,
+  type NarrativeFrame,
+} from "@/lib/reasoning/frames";
