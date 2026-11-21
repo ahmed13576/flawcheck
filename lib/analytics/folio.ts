@@ -20,7 +20,7 @@ import type {
   ReadingResult,
   Verdict,
 } from "@/lib/ingest/session";
-import { earliestNextInspection } from "@/lib/report/content";
+import { earliestNextInspection, governingRateForDisplay } from "@/lib/report/content";
 
 export interface FolioHeroMetrics {
   totalReadings: number;
@@ -63,7 +63,7 @@ export function buildHeroMetrics(
     governingCmlId = worstByMin.cmlId;
     const governingRates = summaries.map((s) => s.governingRateMmYr);
     if (governingRates.length > 0) {
-      maxCr = Math.max(...governingRates);
+      maxCr = governingRateForDisplay(Math.max(...governingRates));
     }
   }
 
@@ -340,6 +340,11 @@ export function buildCampaignTrendPackage(
     680,
     270,
   );
+  if (governing.crGoverningMmYr === null) {
+    geometry.trajectoryPath = "";
+    geometry.uncertaintyPath = "";
+    geometry.interceptPoint = null;
+  }
 
   // Group readings by campaign YYYY-MM (or YYYY-MM-DD when sparse)
   const byPeriod = new Map<string, ReadingResult[]>();
@@ -659,7 +664,7 @@ export function buildScatterRegression(
   gaugeUncertaintyMm: number,
 ): { points: ScatterPoint[]; regression: OlsRegressionResult | null } {
   const summaries: CmlSummaryRow[] = buildCmlSummaries(readings, gaugeUncertaintyMm);
-  const points: ScatterPoint[] = summaries.map((s) => ({
+  const points: ScatterPoint[] = summaries.filter((s) => governingRateForDisplay(s.governingRateMmYr) !== null).map((s) => ({
     cmlId: s.cmlId,
     xThicknessMm: s.historicalMinimumMm,
     yRateMmYr: s.governingRateMmYr,

@@ -1,4 +1,5 @@
 "use client";
+import { governingRateForDisplay, UNKNOWN_RATE_COPY } from "@/lib/report/content";
 
 /**
  * Results table — Screen 3 primary region (UI-13/14/16..19, UI-24). Real
@@ -498,8 +499,8 @@ export function ResultsTable({
                     <td className={NUMERIC_CELL}>{formatFixed(reading.tRequiredMm, 2)}</td>
                     <td className={NUMERIC_CELL}>{formatFixed(reading.crLtMmYr, 3)}</td>
                     <td className={NUMERIC_CELL}>{formatFixed(reading.crStMmYr, 3)}</td>
-                    <td className={`${NUMERIC_CELL} font-semibold`}>
-                      {formatFixed(reading.crGoverningMmYr, 3)}
+                    <td className={`${NUMERIC_CELL} font-semibold`} title={governingRateForDisplay(reading.crGoverningMmYr) === null ? UNKNOWN_RATE_COPY : undefined}>
+                      {formatFixed(governingRateForDisplay(reading.crGoverningMmYr), 3)}
                     </td>
                     <td className={NUMERIC_CELL}>
                       {rl.kind === "dash" ? (

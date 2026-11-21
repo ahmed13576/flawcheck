@@ -245,6 +245,11 @@ describe("verbatimNgramLint", () => {
 /* ------------------------------------------------------------------ */
 
 describe("runFinalLints", () => {
+  it.each(["a dozen years", "a third of a year", "½ year", "١٢ years"])("rejects a quantitative AI claim at the final gate: %s", (quantity) => {
+    expect(runFinalLints(`Remaining life is ${quantity}.\nVerdict: ACCEPT.`, {
+      allowedNumbers: new Set(), allowedCitationIds: [], verdict: "accept", corpus: [], qualitativeOnly: true,
+    })).toEqual({ ok: false, reason: "numeric_lint" });
+  });
   it("returns ok=true for the fully passing fixture", () => {
     expect(lint(PASSING)).toEqual({ ok: true });
   });

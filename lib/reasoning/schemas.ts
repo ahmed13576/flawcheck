@@ -16,7 +16,9 @@ import { z } from "zod";
 import {
   ALL_READING_FLAGS,
   MAX_NOTES_LENGTH,
+  MAX_POINT_ID_LENGTH,
   MAX_PTMT_INDICATIONS,
+  MAX_READING_ID_LENGTH,
   type ReadingResult,
   type ReadingFlag,
   type Verdict,
@@ -32,9 +34,9 @@ const VerdictSchema = z.enum(["accept", "re_check", "reject"]);
 const ReadingFlagSchema = z.enum(ALL_READING_FLAGS);
 
 const ReadingResultSchema = z.object({
-  readingId: z.string().min(1).max(200),
+  readingId: z.string().min(1).max(MAX_READING_ID_LENGTH),
   location: z.string().min(1).max(300),
-  cml: z.string().min(1).max(100).optional(),
+  cml: z.string().min(1).max(MAX_POINT_ID_LENGTH).optional(),
   date: z.string().min(1).max(64),
   tActualMm: z.number(),
   tPressureMm: z.number(),
@@ -245,7 +247,7 @@ export const NarrativeFrameSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("fallback"),
     fallback: z.string().min(1),
-    reason: z.literal("llm_disabled"),
+    reason: z.enum(["llm_disabled", "insufficient_history"]),
   }),
   z.object({ type: z.literal("error"), message: z.string().min(1) }),
 ]);

@@ -78,6 +78,11 @@ function build(overrides: Partial<Parameters<typeof buildNarrativeContext>[0]> =
 }
 
 describe("buildNarrativeContext", () => {
+  it("does not inject a no-valid-history zero sentinel as a measured governing rate", () => {
+    const ctx = build({ reading: { ...reading, crGoverningMmYr: 0, crLtMmYr: null, crStMmYr: null, flags: ["insufficient_history"] } });
+    expect(JSON.parse(ctx.payload).reading.cr_governing_mm_yr).toBeNull();
+    expect(JSON.parse(ctx.payload).reading.corrosion_history).toBe("No validated rate; missing or excluded history is not a measured zero.");
+  });
   it("formats the chain at table precision (t_required_mm at 2dp)", () => {
     const ctx = build();
     expect(ctx.payload).toContain('"t_required_mm": "4.20"');

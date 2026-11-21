@@ -49,7 +49,7 @@ describe("buildLimitingSeries", () => {
     expect(series[1].points.map((p) => p.thicknessMm)).toEqual([8.0, 7.0]);
   });
 
-  it("passes each row's precomputed t_required and governing rate through VERBATIM", () => {
+  it("preserves precomputed required wall and positive rates while keeping missing rates unknown", () => {
     const readings = [
       reading({ readingId: "x-1", cml: "CML-X", tActualMm: 5.9, tRequiredMm: 6.35, crGoverningMmYr: 0.42, verdict: "reject" }),
       reading({ readingId: "y-1", cml: "CML-Y", tActualMm: 5.5, tRequiredMm: 6.35, crGoverningMmYr: null, verdict: "reject" }),
@@ -57,9 +57,9 @@ describe("buildLimitingSeries", () => {
     const [worst, second] = buildLimitingSeries(readings);
     expect(worst.cmlId).toBe("CML-Y"); // 5.5 < 5.9
     expect(worst.tRequiredMm).toBe(6.35);
-    // A null governing rate floors to 0 at the CmlSummaryRow layer — the same
-    // value the register prints in its Gov column.
-    expect(worst.governingRateMmYr).toBe(0);
+    // Preserve the engine/CML summary sentinel in data, but presentation must
+    // not turn missing history into a measured zero or a flat projection.
+    expect(worst.governingRateMmYr).toBeNull();
     expect(second.cmlId).toBe("CML-X");
     expect(second.governingRateMmYr).toBe(0.42);
   });

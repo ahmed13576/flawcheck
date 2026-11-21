@@ -112,9 +112,9 @@ function cmlBody(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Lint-passing narrative: only fixture numbers at admitted precisions, allowed cites, correct final line. */
+/** Qualitative AI draft; quantities are shown separately by deterministic code. */
 const PASSING_NARRATIVE =
-  "The measured wall thickness is 6.50 mm against a required 6.35 mm, so the reading sits above the acceptance floor. [[cite:api574_10_5_1_4]] The long-term corrosion rate is 0.300 mm per year, giving a remaining life of 12.4 years. [[cite:api570_7_2]]\nVerdict: ACCEPT.";
+  "The measured wall exceeds the computed requirement for this reading. [[cite:api574_10_5_1_4]] Review the validated history and computed life beside this draft before planning inspection. [[cite:api570_7_2]]\nVerdict: ACCEPT.";
 
 function post(body: unknown): Promise<Response> {
   return POST(
@@ -155,6 +155,27 @@ afterEach(() => {
 });
 
 describe("POST /api/reasoning/narrative — enabled path", () => {
+  it("serves the computed explanation without a provider call when history has no validated rate", async () => {
+    const frames = await framesOf(await post(cmlBody({ reading: { ...READING, crGoverningMmYr: 0, flags: ["insufficient_history"] } })));
+    expect(frames).toContainEqual(expect.objectContaining({ type: "fallback", reason: "insufficient_history" }));
+    expect(fakeClient.chat.completions.create).not.toHaveBeenCalled();
+  });
+  it.each([
+    "The corrosion rate is 6.50 mm per year. ",
+    "The remaining life is 6.35 mm. ",
+    "The measured corrosion rate is 0.000 mm per year. ",
+    "The corrosion rate is six point five millimetres per year. ",
+    "The remaining life is half a year. ",
+    "The remaining life is a dozen years. ",
+    "The remaining life is a third of a year. ",
+    "The remaining life is ½ year. ",
+  ])("withholds numeric AI claims even when the number exists elsewhere in the facts: %s", async (claim) => {
+    scriptedChunks = [{ choices: [{ delta: { content: `${claim}\nVerdict: ACCEPT.` } }] }];
+    const frames = await framesOf(await post(cmlBody()));
+    expect(frames.some(f => f?.type === "rejected")).toBe(true);
+    expect(frames.filter(f => f?.type === "delta")).toEqual([]);
+    expect(frames.some(f => f?.type === "usage")).toBe(false);
+  });
   it("(a) relays a lint-passing narrative with exactly one usage frame then [DONE]", async () => {
     scriptedChunks = [
       { choices: [{ delta: { content: PASSING_NARRATIVE.slice(0, 60) } }] },
@@ -180,7 +201,7 @@ describe("POST /api/reasoning/narrative — enabled path", () => {
   it("(b) never relays a mid-stream sentence with an invented number — rejected(numeric_lint) + fallback, no usage", async () => {
     const invented = "The local scraping loss is 2.75 mm deep near the support.";
     scriptedChunks = [
-      { choices: [{ delta: { content: "The measured wall thickness is 6.50 mm against a required 6.35 mm. " } }] },
+      { choices: [{ delta: { content: "Review the measured wall against the computed requirement. " } }] },
       { choices: [{ delta: { content: invented + " " } }] },
       { choices: [{ delta: { content: "Verdict: ACCEPT." } }] },
     ];

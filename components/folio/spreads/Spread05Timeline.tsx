@@ -235,7 +235,7 @@ export function Spread05Timeline({
             <FolioFigureCaption
               figureNumber="05"
               title="Governing CML wall-loss trajectory via shared analytics geometry"
-              sourceNote="Projection projects 10 years beyond the final survey using crGoverningMmYr."
+              sourceNote={crGoverningMmYr === null ? "No validated corrosion rate is available; history is shown without a future projection." : "Projection projects 10 years beyond the final survey using the validated governing rate."}
             />
           </div>
         </div>

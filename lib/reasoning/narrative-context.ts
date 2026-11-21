@@ -21,6 +21,7 @@
 import { criteria } from "@/lib/calc/criteria";
 import { toMm } from "@/lib/calc/units";
 import { formatFixed } from "@/lib/wizard/format";
+import { governingRateForDisplay, UNKNOWN_RATE_COPY } from "@/lib/report/content";
 import { VERDICT_LABELS } from "@/lib/reasoning/fallback";
 import type {
   ComponentMetadata,
@@ -127,7 +128,8 @@ export function buildNarrativeContext(input: NarrativeContextInput): NarrativeCo
       t_required_mm: fmt(reading.tRequiredMm, 2),
       cr_lt_mm_yr: fmt(reading.crLtMmYr, 3),
       cr_st_mm_yr: fmt(reading.crStMmYr, 3),
-      cr_governing_mm_yr: fmt(reading.crGoverningMmYr, 3),
+      cr_governing_mm_yr: fmt(governingRateForDisplay(reading.crGoverningMmYr), 3),
+      corrosion_history: governingRateForDisplay(reading.crGoverningMmYr) === null ? UNKNOWN_RATE_COPY : "Positive validated rate available.",
       rl_years: fmt(reading.rlYears, 1),
       next_inspection_interval_years: reading.nextInspection
         ? fmt(reading.nextInspection.intervalYears, 1)

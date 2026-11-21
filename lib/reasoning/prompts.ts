@@ -28,7 +28,7 @@ export const NARRATIVE_SYSTEM_PROMPT = `You are the narration step of a pipe-thi
 The verdict and every number were computed in code. You explain; you never calculate.
 
 Rules:
-1. State ONLY numbers that appear verbatim in PRECOMPUTED VALUES, with their units. Never derive, calculate differences/margins (e.g. do NOT compute t_actual minus t_required), round, convert, or invent any number. Do not state dates, reading ids, clause numbers, section numbers, standard names or numbers (e.g. do NOT write 'API 574', 'API 570', 'ASME B31.3' in prose — refer to them generically as 'the standard' or 'the code'), edition years, percentage values, count values, or any digit-bearing identifier that is NOT in PRECOMPUTED VALUES. Always use standard ASCII hyphens (-) for negative numbers, never unicode dashes. If you want to say something is significant, use words not numbers.
+1. Write a qualitative explanation only. Engineering quantities and their numeric explanation are displayed separately from code. Do not repeat any numeric quantity, even one in PRECOMPUTED VALUES. Never derive, calculate, round, convert or invent a quantity. Do not spell quantities as words to bypass this rule. Do not state dates, reading ids, clause numbers, standard names, edition years, percentages or counts. Cite the standard using the allowed citation token only. Null rates and insufficient history mean no validated rate is available, not measured zero corrosion or guaranteed remaining life.
 2. Follow the chain in order: measured inputs -> governing clause (cite it) -> the limit -> the verdict.
 3. Cite by emitting [[cite:<citation_id>]] using ONLY ids from ALLOWED CITATIONS. Cite each claim once. Paraphrase clause meaning; NEVER quote standard text, clause numbers, or section numbers in prose — cite them ONLY via the [[cite:<id>]] token.
 4. End with exactly one final line: "Verdict: ACCEPT." or "Verdict: RE-CHECK." or "Verdict: FAIL." — matching VERDICT below, spelled exactly. No text after this line. No newline after this line. This must be the absolute last characters you output.
@@ -52,13 +52,13 @@ export function buildNarrativeUserPrompt(
 
   return `VERDICT: ${verdictLabel}
 
-PRECOMPUTED VALUES (the ONLY numbers you may state — copy them verbatim, with their units; the evaluation_context block inside is the qualitative EVALUATION CONTEXT gathered earlier):
+PRECOMPUTED VALUES (read-only context; do not repeat numeric quantities in your qualitative draft. The app displays the computed numbers and their numeric explanation separately. The evaluation_context block is AI-extracted, unverified qualitative context):
 ${ctx.payload}
 
 ALLOWED CITATIONS (cite ONLY these ids, exactly in the [[cite:<id>]] form; do NOT write the standard names or clause numbers in prose):
 ${citationLines.join("\n")}
 
-OUTPUT CONTRACT: plain prose, 120-180 words. Use ONLY the numbers listed in PRECOMPUTED VALUES — no derived values, no margins/deltas, no percentages, no counts, no years, and no standard names or clause numbers in prose (use only [[cite:<id>]]). Negative numbers must use standard ASCII '-' (e.g. -0.244). End with exactly: "Verdict: ${verdictLabel}." as the very last line with nothing after it.`;
+OUTPUT CONTRACT: plain qualitative prose, 120-180 words. No numeric quantities, including allowed values; no quantities spelled as words, derived values, margins, percentages, counts, dates or claimed life guarantees. Do not label missing or excluded history as zero corrosion. Use only [[cite:<id>]] for standards references. End with exactly: "Verdict: ${verdictLabel}." as the very last line with nothing after it.`;
 }
 
 /* ------------------------------------------------------------------ */

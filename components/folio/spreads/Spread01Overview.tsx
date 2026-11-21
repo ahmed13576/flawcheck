@@ -5,6 +5,7 @@ import type { FolioHeroMetrics, UnitMatrixEntry } from "@/lib/analytics/folio";
 import { formatFixed } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { DemoBanner } from "@/components/wizard/demo-banner";
+import { ASSESSMENT_SCOPE_COPY, FROZEN_FULL_BENCHMARK_COPY } from "@/lib/report/content";
 
 type MatrixGroupMode = "all" | "disposition" | "tank" | "flags";
 
@@ -63,6 +64,8 @@ export function Spread01Overview({
     >
       <div className="spread-container">
         {demoScope ? <DemoBanner scope={demoScope} /> : null}
+        {demoScope === "full" && <p role="note" className="mb-4 border-2 border-[var(--vermilion-ink)] p-4 text-sm">{FROZEN_FULL_BENCHMARK_COPY}</p>}
+        <p className="mb-4 border border-[var(--rule)] p-3 text-sm">{ASSESSMENT_SCOPE_COPY}</p>
 
         <div className="spread-grid">
           <div className="hero-masthead">
@@ -265,7 +268,7 @@ export function Spread01Overview({
             </div>
             <div className="kpi-cell">
               <span className="kpi-num num">
-                {metrics.earliestNextInspectionDate ?? "Immediate"}
+                {metrics.earliestNextInspectionDate ?? "Not scheduled"}
               </span>
               <span className="kpi-cap">Earliest Dated Next Inspection</span>
               <span className="kpi-delta">

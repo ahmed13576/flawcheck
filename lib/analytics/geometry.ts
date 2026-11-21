@@ -282,7 +282,7 @@ export interface FanSeries {
   cmlId: string;
   points: TrendPoint[];
   tRequiredMm: number;
-  /** Governing rate (null/<= 0 → horizontal projection, no intercept). */
+  /** Null means unknown: no projection. A numeric zero has no intercept. */
   governingRateMmYr: number | null;
 }
 
@@ -487,7 +487,7 @@ export function calcFanPlotGeometry(
     const endThickness = Math.max(minT, Math.min(maxT, rawEndThickness));
     const endY = round(scaleY(endThickness), 2);
     const lastPoint = dataPoints[dataPoints.length - 1];
-    const trajectoryPath = `M ${lastPoint.x} ${lastPoint.y} L ${endX} ${endY}`;
+    const trajectoryPath = s.governingRateMmYr === null ? "" : `M ${lastPoint.x} ${lastPoint.y} L ${endX} ${endY}`;
 
     return {
       cmlId: s.cmlId,

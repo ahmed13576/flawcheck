@@ -10,6 +10,7 @@
 import type { TrendPoint, CmlHeatmapItem, FanSeries } from "@/lib/analytics/geometry";
 import type { ReadingResult, Verdict } from "@/lib/ingest/session";
 import { buildCmlSummaries, topCriticalCmls } from "@/lib/calc/cml-summary";
+import { governingRateForDisplay } from "@/lib/report/content";
 
 /** Severity order for picking the trend's governing CML: reject > re-check > accept. */
 export function severityRank(verdict: Verdict): number {
@@ -68,7 +69,7 @@ export function buildGoverningTrendPoints(
   return {
     points,
     cmlId: identity,
-    crGoverningMmYr: worst.crGoverningMmYr,
+    crGoverningMmYr: governingRateForDisplay(worst.crGoverningMmYr),
     tRequiredMm: worst.tRequiredMm,
   };
 }
@@ -90,7 +91,7 @@ export function buildLimitingSeries(readings: ReadingResult[], limit = 5): FanSe
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((r) => ({ date: r.date, thicknessMm: r.tActualMm })),
     tRequiredMm: row.tRequiredMm,
-    governingRateMmYr: row.governingRateMmYr,
+    governingRateMmYr: governingRateForDisplay(row.governingRateMmYr),
   }));
 }
 
@@ -114,7 +115,7 @@ export function buildLatestPerCml(readings: ReadingResult[]): CmlHeatmapItem[] {
       tActualMm: row.historicalMinimumMm,
       tRequiredMm: row.tRequiredMm,
       verdict: row.disposition,
-      crMmYr: row.governingRateMmYr,
+      crMmYr: governingRateForDisplay(row.governingRateMmYr),
     };
   });
 }

@@ -141,7 +141,7 @@ describe("contradiction-swap (open-question resolution 1, offline route pin)", (
           {
             delta: {
               content:
-                "The measured wall thickness is 6.50 mm against a required 6.35 mm. [[cite:api574_10_5_1_4]] The governing corrosion rate is 0.300 mm per year with 12.4 years remaining life. [[cite:api570_7_2]]\nVerdict: RE-CHECK.",
+                "Review the measured wall against the computed requirement. [[cite:api574_10_5_1_4]] Validated history and the computed life need inspector review. [[cite:api570_7_2]]\nVerdict: RE-CHECK.",
             },
           },
         ],
@@ -171,7 +171,7 @@ describe("contradiction-swap (open-question resolution 1, offline route pin)", (
 
   it("mid-stream sentence-guard rejection: every relayed delta passes numericConsistency", async () => {
     scriptedChunks = [
-      { choices: [{ delta: { content: "The measured wall thickness is 6.50 mm. " } }] },
+      { choices: [{ delta: { content: "Review the measured wall against the computed requirement. " } }] },
       { choices: [{ delta: { content: "Local pitting reaches 3.90 mm depth. " } }] },
       { choices: [{ delta: { content: "Verdict: ACCEPT." } }] },
     ];

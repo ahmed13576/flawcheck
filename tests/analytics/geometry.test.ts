@@ -237,10 +237,9 @@ describe("calcFanPlotGeometry", () => {
     expect(b.interceptPoint?.date).toBe("2021-01-01");
   });
 
-  it("projects a zero/negative-rate series horizontally with no intercept", () => {
+  it("keeps an explicit numeric-zero geometry series horizontal with no intercept", () => {
     const geo = calcFanPlotGeometry([
       { ...FAN_LOW, governingRateMmYr: 0 },
-      { ...FAN_HIGH, governingRateMmYr: null },
     ], 500, 240, 0.1);
     for (const s of geo.series) {
       expect(s.interceptPoint).toBeNull();

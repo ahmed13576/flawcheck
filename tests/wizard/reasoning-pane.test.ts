@@ -134,7 +134,7 @@ describe("ReasoningPane — deterministic chain (UI-26/27)", () => {
   it("shows the VERDICT segment with the reused VerdictChip and band basis", () => {
     const markup = pane(FALLBACK_ENTRY);
     expect(markup).toContain("ACCEPT");
-    expect(markup).toContain("t-actual 6.50 mm ≥ t-required + 0.10 mm gauge uncertainty");
+    expect(markup).toContain("6.50 mm is above the upper gauge-uncertainty boundary 6.45 mm");
   });
 
   it("CR-03: converts the declared-unit gauge uncertainty to mm in LIMIT and verdict basis", () => {

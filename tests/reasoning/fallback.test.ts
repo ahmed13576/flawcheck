@@ -68,6 +68,28 @@ function citedIds(text: string): string[] {
 }
 
 describe("fallbackNarrative — citation discipline", () => {
+  it("explains an anomaly-driven re-check without inventing a thickness guardband comparison", () => {
+    const text = fallbackNarrative(reading("re_check", { tActualMm: 8, tRequiredMm: 2, flags: ["gauge_deadband", "insufficient_history"], crGoverningMmYr: 0 }), METADATA);
+    expect(text).toContain("8.00 mm is above");
+    expect(text).not.toContain("8.00 mm is not below t-required 2.00 mm but is below");
+    expect(text).toContain("quality flags");
+  });
+
+  it("describes the inclusive upper guardband equality", () => {
+    const text = fallbackNarrative(reading("re_check", { tActualMm: 6.45 }), METADATA);
+    expect(text).toContain("at or below");
+  });
+
+  it("retains enough display precision to explain a value just above the upper boundary", () => {
+    const text = fallbackNarrative(reading("accept", { tActualMm: 6.450001 }), METADATA);
+    expect(text).toContain("6.450001 mm is above the upper gauge-uncertainty boundary 6.450000 mm");
+  });
+  it("does not call a quarantined zero a measured governing rate even when raw rates exist", () => {
+    const r = reading("re_check", { crGoverningMmYr: 0, flags: ["insufficient_history", "gauge_deadband"] });
+    const text = fallbackNarrative(r, METADATA);
+    expect(text).not.toContain("governing rate is 0.000");
+    expect(text).toContain("no validated corrosion rate");
+  });
   for (const verdict of ["accept", "re_check", "reject"] as const) {
     it(`cites only ids inside reading.citations (${verdict})`, () => {
       const r = reading(verdict);
