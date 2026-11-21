@@ -184,7 +184,7 @@ function FlagChipButton({
 }) {
   if (flag === "immediate_inspection") {
     return (
-      <span className="inline-flex h-6 items-center rounded border border-red-500/40 px-2 text-xs font-semibold uppercase tracking-wide text-red-400">
+      <span data-flag="immediate_inspection" className="inline-flex h-6 items-center rounded border border-red-500/40 px-2 text-xs font-semibold uppercase tracking-wide text-red-400">
         IMMEDIATE INSPECTION REQUIRED
       </span>
     );
@@ -240,6 +240,7 @@ export function ReasoningDetailRow({
   return (
     <tr className="bg-background">
       <td id={`reasoning-${rowKey}`} colSpan={11} className="px-6 py-2">
+        <div className="folio-reasoning-content">
         {metadata ? (
           <>
             <ReasoningPane
@@ -259,6 +260,7 @@ export function ReasoningDetailRow({
             Reasoning pane requires the session metadata slice.
           </p>
         )}
+        </div>
       </td>
     </tr>
   );
@@ -417,14 +419,14 @@ export function ResultsTable({
     };
 
   return (
-    <section aria-label="CML results" className="rounded-lg border border-border bg-card p-4">
+    <section data-results-register aria-label="CML results" className="rounded-lg border border-border bg-card p-4">
       <div className="relative">
         <div
           ref={tableWrapperRef}
           className="overflow-x-auto"
           onScroll={handleScroll}
         >
-          <p className="sr-only sm:not-sr-only text-[11px] text-muted-foreground pb-1">
+          <p className="folio-table-hint sr-only sm:not-sr-only text-[11px] text-muted-foreground pb-1">
             Tip: Scroll horizontally to view all measurements and verdicts. Sticky columns remain pinned.
           </p>
           <table className="min-w-[1100px] w-full border-collapse text-sm">
@@ -433,7 +435,7 @@ export function ResultsTable({
           </caption>
           <thead>
             <tr className="bg-card text-left">
-              <th scope="col" className={`border border-border px-3 py-2 whitespace-nowrap ${STICKY_LEFT_TH}`}>CML / Location</th>
+              <th data-cml-identity scope="col" className={`border border-border px-3 py-2 whitespace-nowrap ${STICKY_LEFT_TH}`}>CML / Location</th>
               <th scope="col" className="border border-border px-3 py-2 whitespace-nowrap">t-actual (mm)</th>
               <th scope="col" className="border border-border px-3 py-2 whitespace-nowrap">t-required (mm)</th>
               <th scope="col" className="border border-border px-3 py-2 whitespace-nowrap">CR_LT (mm/yr)</th>
@@ -468,13 +470,29 @@ export function ResultsTable({
                     className={isHighlighted ? "bg-secondary" : "bg-background"}
                     data-testid={isHighlighted ? ROW_HIGHLIGHTED_TESTID : undefined}
                   >
-                    <td className={`border border-border px-3 py-2 ${STICKY_LEFT_TD}`}>
+                    <td data-cml-identity className={`border border-border px-3 py-2 ${STICKY_LEFT_TD}`}>
                       <span
                         className="block max-w-[14rem] break-words"
                         title={reading.cml ?? reading.location}
                       >
                         {reading.cml ?? reading.location}
                       </span>
+                      <div className="folio-mobile-cml-actions hidden">
+                        <span className="text-xs text-muted-foreground break-words">
+                          Reading {reading.readingId} · {reading.date.slice(0, 10)}
+                        </span>
+                        <VerdictChip verdict={reading.verdict} />
+                        <button
+                          type="button"
+                          className={REASONING_TOGGLE}
+                          aria-label={`${reasoningOpen[rowKey] ? "Hide" : "View"} reasoning for ${reading.cml ?? reading.location}, reading ${reading.readingId}`}
+                          aria-expanded={Boolean(reasoningOpen[rowKey])}
+                          aria-controls={`reasoning-${rowKey}`}
+                          onClick={() => toggleReasoning(rowKey, reading, dataIndex)}
+                        >
+                          {reasoningOpen[rowKey] ? "Hide reasoning" : "View reasoning"}
+                        </button>
+                      </div>
                     </td>
                     <td className={NUMERIC_CELL}>{formatFixed(reading.tActualMm, 2)}</td>
                     <td className={NUMERIC_CELL}>{formatFixed(reading.tRequiredMm, 2)}</td>

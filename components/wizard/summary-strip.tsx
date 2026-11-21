@@ -20,13 +20,13 @@ export function SummaryStrip({ summary }: { summary: EvaluationResults["summary"
             : `${summary.locations} components`}
         </span>
         <span className="hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
-        <span className="whitespace-nowrap text-xs font-semibold text-green-400">
+        <span data-verdict="accept" className="whitespace-nowrap text-xs font-semibold text-green-400">
           {summary.accept.toLocaleString("en-US")} ACCEPT
         </span>
-        <span className="whitespace-nowrap text-xs font-semibold text-amber-400">
+        <span data-verdict="re_check" className="whitespace-nowrap text-xs font-semibold text-amber-400">
           {summary.reCheck.toLocaleString("en-US")} RE-CHECK
         </span>
-        <span className="whitespace-nowrap text-xs font-semibold text-red-400">
+        <span data-verdict="reject" className="whitespace-nowrap text-xs font-semibold text-red-400">
           {summary.fail.toLocaleString("en-US")} FAIL
         </span>
       </div>

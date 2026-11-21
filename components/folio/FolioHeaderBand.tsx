@@ -1,4 +1,5 @@
 import { ShieldCheck } from "lucide-react";
+import { useState } from "react";
 
 export type FolioStageId = 1 | 2 | 3 | 4;
 
@@ -16,6 +17,10 @@ export interface FolioHeaderBandProps {
 }
 
 const SPREAD_NUMBERS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"] as const;
+const SPREAD_LABELS = [
+  "Overview", "Disposition", "Measured wall", "Verdict volume", "Survey timeline",
+  "Limiting locations", "CML map", "Action and flags", "Corrosion rates", "Register and reasoning",
+] as const;
 
 export function FolioHeaderBand({
   currentStage,
@@ -29,6 +34,7 @@ export function FolioHeaderBand({
   onSelectSpread,
   onToggleControlPanel,
 }: FolioHeaderBandProps) {
+  const [pendingSpreadIndex, setPendingSpreadIndex] = useState<number | null>(null);
   const stageLabels: Array<{ id: FolioStageId; code: string; label: string; enabled: boolean }> = [
     { id: 1, code: "01", label: "Ingest", enabled: true },
     { id: 2, code: "02", label: "Review", enabled: hasRows },
@@ -122,6 +128,7 @@ export function FolioHeaderBand({
             className="band-btn"
             id="themeBtn"
             aria-expanded={controlPanelOpen}
+            aria-label="Control panel"
             aria-controls="themePanel"
             onClick={onToggleControlPanel}
           >
@@ -130,6 +137,26 @@ export function FolioHeaderBand({
           </button>
         </div>
       </div>
+
+      {currentStage === 3 && (
+        <div className="band-spread-picker">
+          <span>Section {SPREAD_NUMBERS[activeSpreadIndex]}/10</span>
+          <select
+            aria-label="Results section"
+            value={pendingSpreadIndex ?? activeSpreadIndex}
+            onChange={(event) => setPendingSpreadIndex(Number(event.target.value))}
+          >
+            {SPREAD_NUMBERS.map((num, index) => (
+              <option key={num} value={index}>{num} · {SPREAD_LABELS[index]}</option>
+            ))}
+          </select>
+          <button type="button" className="band-btn" aria-label="Go to selected results section"
+            onClick={() => {
+              onSelectSpread(pendingSpreadIndex ?? activeSpreadIndex);
+              setPendingSpreadIndex(null);
+            }}>Go</button>
+        </div>
+      )}
 
       <div
         className="scroll-progress"

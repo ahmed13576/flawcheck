@@ -199,8 +199,13 @@ export function FolioWorkspace() {
     const target = document.getElementById(`spread-${num}`);
     if (target) {
       setActiveSpreadIndex(clamped);
-      const y = target.getBoundingClientRect().top + window.scrollY - 44;
-      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+      const headerHeight = document.querySelector(".folio-root .band")?.getBoundingClientRect().height ?? 44;
+      const y = target.getBoundingClientRect().top + window.scrollY - headerHeight;
+      // Focus the selected, labelled region so keyboard users enter the same
+      // content they selected. Header height changes at narrow breakpoints.
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      window.scrollTo({ top: Math.max(0, y), behavior: "auto" });
     }
   }, []);
 
@@ -228,7 +233,11 @@ export function FolioWorkspace() {
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
   }, [currentStage]);
 
   // Global shortcuts: G toggles the grid, J/K step spreads in Results.
@@ -244,7 +253,7 @@ export function FolioWorkspace() {
       ) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || controlPanelOpen || target?.closest("dialog[open]")) return;
 
       if (e.key === "g" || e.key === "G") {
         e.preventDefault();
@@ -259,7 +268,7 @@ export function FolioWorkspace() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentStage, activeSpreadIndex, jumpToSpread]);
+  }, [currentStage, activeSpreadIndex, jumpToSpread, controlPanelOpen]);
 
   const handleSelectStage = (stage: FolioStageId) => {
     if (stage === 4) {
@@ -277,7 +286,7 @@ export function FolioWorkspace() {
   };
 
   return (
-    <div className="folio-root" data-theme={theme}>
+    <div className="folio-root" data-theme={theme} data-stage={currentStage}>
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>

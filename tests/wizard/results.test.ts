@@ -155,7 +155,7 @@ describe("next-inspection cell model — G14 immediate inspection", () => {
 describe("convertMetadataUnitValue — safe geometry conversions", () => {
   it("converts mm to inches accurately", () => {
     expect(convertMetadataUnitValue(25.4, "mm", "in")).toBe(1.0);
-    expect(convertMetadataUnitValue(219.1, "mm", "in")).toBe(8.626);
+    expect(convertMetadataUnitValue(219.1, "mm", "in") * 25.4).toBeCloseTo(219.1, 12);
   });
 
   it("converts inches to mm accurately", () => {
