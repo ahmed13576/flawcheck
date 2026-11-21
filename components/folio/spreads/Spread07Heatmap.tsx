@@ -211,7 +211,7 @@ export function Spread07Heatmap({
             <FolioFigureCaption
               figureNumber="07"
               title="Spatial grid map keyed by historical minimum wall thickness per CML"
-              sourceNote="Syncs directly with Spread 10 results table (ROW_HIGHLIGHTED_TESTID) on cell selection."
+              sourceNote="Select a point to highlight its readings in the register."
             />
           </div>
         </div>

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { FileText, Search } from "lucide-react";
 import { FolioCsvExport } from "@/components/folio/FolioCsvExport";
 import { useWizard } from "@/components/wizard/wizard-context";
+import { unchangedWizardDemoScope } from "@/lib/wizard/reducer";
 import { ReasoningProvider, useReasoning } from "@/components/wizard/reasoning-context";
 import { PipelineStatusBar } from "@/components/wizard/pipeline-status-bar";
 import { SummaryStrip } from "@/components/wizard/summary-strip";
@@ -15,14 +16,15 @@ import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { filterReadings, FILTER_RESET_PAGE, type ResultsTab } from "@/components/wizard/screen-results";
 import { formatEvaluatedAt } from "@/lib/wizard/format";
 import {
-  buildReportSnapshot,
-  readReportSnapshot,
-  withSignOff,
-  writeReportSnapshot,
+  buildCurrentReportSnapshot,
+  rememberReportSnapshot,
 } from "@/lib/report/session-snapshot";
 import { buildAuditSteps, computeInputHash, writeReportAudit } from "@/lib/report/audit";
 import {
   REPORT_UNIT_ASSUMPTION_COPY,
+  ASSESSMENT_SCOPE_COPY,
+  FROZEN_FULL_BENCHMARK_COPY,
+  UNKNOWN_RATE_COPY,
   VERDICT_GLOSSARY,
   VERDICT_GLOSSARY_ORDER,
   citationRef,
@@ -265,17 +267,9 @@ export function StageResultsFolio({
   }
 
   const handleSaveReview = () => {
-    const snapshot = buildReportSnapshot(state, state.ui.evaluatedAt);
-    if (snapshot) {
-      // Keep a sign-off that belongs to this evaluation; a new evaluation
-      // starts unsigned so the inspector has to sign the new numbers.
-      const stored = readReportSnapshot();
-      const signed =
-        stored?.evaluatedAt === snapshot.evaluatedAt && stored.signOff
-          ? withSignOff(snapshot, stored.signOff)
-          : snapshot;
-      writeReportSnapshot(signed);
-    }
+    const snapshot = buildCurrentReportSnapshot(state, state.ui.evaluatedAt);
+    if (!snapshot) return;
+    rememberReportSnapshot(snapshot);
     setSavedVisible(true);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => setSavedVisible(false), 2500);
@@ -379,7 +373,7 @@ export function StageResultsFolio({
               </h2>
               <div className="flex flex-wrap items-center gap-2">
                 <FolioCsvExport evaluatedAt={state.ui.evaluatedAt}
-                  getSnapshot={() => buildReportSnapshot(state, state.ui.evaluatedAt)} />
+                  getSnapshot={() => buildCurrentReportSnapshot(state, state.ui.evaluatedAt)} />
                 <button
                   type="button"
                   onClick={() => {
@@ -396,6 +390,8 @@ export function StageResultsFolio({
           </div>
 
           <StatusRegion />
+          {unchangedWizardDemoScope(state) === "full" && <p role="note" className="border-2 border-[var(--vermilion-ink)] p-4 text-sm">{FROZEN_FULL_BENCHMARK_COPY}</p>}
+          <p className="border border-[var(--rule)] p-3 text-sm">{ASSESSMENT_SCOPE_COPY} {UNKNOWN_RATE_COPY} The canonical CSV does not carry sign-off. For zero values in its governing-rate column, check the history flags and the companion report.</p>
 
           <SummaryStrip summary={results.summary} />
 

@@ -358,7 +358,8 @@ describe("3-page PDF document — triage page 1, register page 2, trend/audit/si
     expect(page1).toContain("Top 10 unique CMLs");
     expect(page1).not.toContain("Clause-cited conclusions");
     expect(page2).toContain("Master CML Register");
-    expect(page2).toContain("exactly one row per WBT-S6 CML");
+    expect(page2).toContain("inspection points");
+    expect(page2).not.toContain("WBT-S6");
   });
   it("the page-number footer render node exists on BOTH pages", () => {
     const { snapshot, audit } = body();
@@ -515,13 +516,32 @@ describe("CR-02 / CR-05 / WR-01 / WR-08 regression tests", () => {
 
   it("WR-08: report limits avoid final engineering approval claims", () => {
     const { snapshot, audit } = body();
-    const [page1] = pageTexts(buildPdfDocument(
+    const [, , closingPage] = pageTexts(buildPdfDocument(
       snapshot as unknown as ReportSnapshot,
       audit as unknown as Parameters<typeof buildPdfDocument>[1],
     ));
-    expect(page1).toContain("not professional engineering certification");
-    expect(page1).toContain("not");
-    expect(page1).toContain("final continued-service authorization");
+    expect(closingPage).toContain("not professional engineering certification");
+    expect(closingPage).toContain("final continued-service authorization");
+  });
+
+  it("does not present missing history as measured zero or no measurable loss", () => {
+    const { snapshot } = body();
+    const unknown = { ...snapshot, readings: [{ ...READING, crLtMmYr: null, crStMmYr: null,
+      rawCrLtMmYr: null, rawCrStMmYr: null, crGoverningMmYr: 0, rlYears: null,
+      nextInspection: null, flags: ["insufficient_history"] }] } as unknown as ReportSnapshot;
+    const text = pageTexts(buildPdfDocument(unknown, null)).join("\n");
+    expect(text).not.toContain("No Measurable Loss");
+    expect(text).not.toContain("0.000");
+    expect(text).toContain("No validated rate");
+  });
+
+  it.each([0, -0.1])("retains an actual raw rate of %s rather than replacing it with missing history", (rate) => {
+    const { snapshot } = body();
+    const measured = { ...snapshot, readings: [{ ...READING, rawCrLtMmYr: rate,
+      rawCrStMmYr: null, crGoverningMmYr: 0, crLtMmYr: null, crStMmYr: null,
+      rlYears: null, nextInspection: null, flags: ["insufficient_history"] }] } as unknown as ReportSnapshot;
+    const text = pageTexts(buildPdfDocument(measured, null)).join("\n");
+    expect(text).toContain(rate.toFixed(3));
   });
 });
 

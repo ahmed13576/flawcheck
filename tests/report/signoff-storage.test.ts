@@ -1,51 +1,65 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  REPORT_SIGN_OFF_KEY,
-  readReportSignOff,
-  writeReportSignOff,
-  type ReportSignOff,
+  buildCurrentReportSnapshot,
+  matchesReportEvaluation,
+  readReportSnapshot,
+  rememberReportSnapshot,
+  withSignOff,
+  writeReportSnapshot,
 } from "@/lib/report/session-snapshot";
+import { createInitialState, wizardReducer } from "@/lib/wizard/reducer";
 
-const SIGN_OFF: ReportSignOff = {
-  name: "A. Inspector",
-  certification: "ASME 510",
-  date: "2026-11-13",
-  signature: "A. Inspector",
+const signOff = {
+  name: "Synthetic Inspector",
+  certification: "TEST ONLY",
+  date: "2026-11-21",
+  signature: "Synthetic Inspector",
 };
 
-let backing: Map<string, string>;
+const loaded = wizardReducer(createInitialState(), { type: "load-demo" });
+const evaluated = wizardReducer(loaded, { type: "run-evaluation" });
+const current = buildCurrentReportSnapshot(evaluated, evaluated.ui.evaluatedAt)!;
 
-beforeEach(() => {
-  backing = new Map();
-  (globalThis as { sessionStorage?: unknown }).sessionStorage = {
-    getItem: (key: string) => backing.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      backing.set(key, value);
-    },
-    removeItem: (key: string) => {
-      backing.delete(key);
-    },
-    clear: () => {
-      backing.clear();
-    },
-  };
-});
-
-afterEach(() => {
-  delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
-});
-
-describe("shared sign-off storage", () => {
-  it("round-trips all four fields under the one report key", () => {
-    writeReportSignOff(SIGN_OFF);
-    expect(backing.get(REPORT_SIGN_OFF_KEY)).toBe(JSON.stringify(SIGN_OFF));
-    expect(readReportSignOff()).toEqual(SIGN_OFF);
+describe("sign-off is scoped to the report that was evaluated", () => {
+  beforeEach(() => {
+    const backing = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => backing.get(key) ?? null,
+      setItem: (key: string, value: string) => { backing.set(key, value); },
+    });
   });
 
-  it("degrades corrupt payloads to null", () => {
-    backing.set(REPORT_SIGN_OFF_KEY, "{not json");
-    expect(readReportSignOff()).toBeNull();
-    backing.set(REPORT_SIGN_OFF_KEY, JSON.stringify({ name: "only" }));
-    expect(readReportSignOff()).toBeNull();
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps partial and complete form entries when the same evaluation is saved again", () => {
+    for (const fields of [{ ...signOff, signature: "" }, signOff]) {
+      writeReportSnapshot(withSignOff(current, fields));
+      rememberReportSnapshot(current);
+      expect(readReportSnapshot()?.signOff).toEqual(fields);
+    }
+  });
+
+  it("clears the previous sign-off when a new evaluation replaces the saved report", () => {
+    writeReportSnapshot(withSignOff(current, signOff));
+    rememberReportSnapshot({ ...current, evaluatedAt: "2026-11-22T01:00:00.000Z" });
+    expect(readReportSnapshot()?.signOff).toBeUndefined();
+  });
+
+  it("does not transfer sign-off to changed results with a restored timestamp", () => {
+    const changedReport = { ...current, readings: current.readings.slice(1) };
+    writeReportSnapshot(withSignOff(current, signOff));
+    expect(matchesReportEvaluation(readReportSnapshot(), changedReport)).toBe(false);
+    rememberReportSnapshot(changedReport);
+    expect(readReportSnapshot()?.signOff).toBeUndefined();
+  });
+
+  it("does not make an exportable report when only historical results were restored", () => {
+    const historical = { ...evaluated, rows: [] };
+    expect(buildCurrentReportSnapshot(historical, historical.ui.evaluatedAt)).toBeNull();
+  });
+
+  it("marks a saved report as historical after an edit clears current results", () => {
+    const edited = wizardReducer(evaluated, { type: "set-metadata-field", field: "od", value: "200" });
+    expect(matchesReportEvaluation(current, buildCurrentReportSnapshot(edited, edited.ui.evaluatedAt))).toBe(false);
   });
 });

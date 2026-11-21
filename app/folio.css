@@ -318,7 +318,7 @@
 }
 
 /* Light printable paper island for ReportDocument */
-.folio-root [data-appearance="light"] {
+.report-paper[data-appearance="light"] {
   color-scheme: light;
   --background: #ffffff;
   --foreground: #121116;

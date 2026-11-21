@@ -64,14 +64,13 @@ function parseSnapshot(raw: unknown): ReportSnapshot | null {
     if (typeof summary[key] !== "number" || !Number.isFinite(summary[key])) return null;
   }
   if (!Array.isArray(readings) || !Array.isArray(indications)) return null;
-  // 04-01: signOff — keep only when all four fields are non-empty strings;
-  // anything else (missing key, null, wrong type, empty field) DEGRADES to
-  // absent while the rest of the snapshot stays valid. Never throws.
+  // Preserve form edits on this evaluation. Export still requires all four
+  // fields to be complete in the UI and at the PDF route.
   const rawSignOff = raw.signOff;
   if (isRecord(rawSignOff)) {
     const { name, certification, date, signature } = rawSignOff;
     const fields = [name, certification, date, signature];
-    if (fields.every((f) => typeof f === "string" && f.length > 0)) {
+    if (fields.every((f) => typeof f === "string")) {
       return {
         evaluatedAt,
         sourceName,
@@ -142,6 +141,11 @@ export function writeReportSnapshot(snapshot: ReportSnapshot): void {
   }
 }
 
+/** A report-only restore has no raw input to support current exports. */
+export function buildCurrentReportSnapshot(session: EvaluationSession, evaluatedAt: string | null): ReportSnapshot | null {
+  return session.rows.length > 0 && evaluatedAt ? buildReportSnapshot(session, evaluatedAt) : null;
+}
+
 export function readReportSnapshot(): ReportSnapshot | null {
   if (typeof sessionStorage === "undefined") return null; // SSR/node safety
   try {
@@ -153,37 +157,13 @@ export function readReportSnapshot(): ReportSnapshot | null {
   }
 }
 
-/**
- * Sign-off storage is shared by the in-page report stage and the /report
- * fallback so both surfaces read and write the same four fields under one key.
- */
-export const REPORT_SIGN_OFF_KEY = "flawcheck:report-signoff:v1";
-
-export function readReportSignOff(): ReportSignOff | null {
-  if (typeof sessionStorage === "undefined") return null;
-  try {
-    const raw = sessionStorage.getItem(REPORT_SIGN_OFF_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ReportSignOff>;
-    if (
-      typeof parsed.name === "string" &&
-      typeof parsed.certification === "string" &&
-      typeof parsed.date === "string" &&
-      typeof parsed.signature === "string"
-    ) {
-      return parsed as ReportSignOff;
-    }
-    return null;
-  } catch {
-    return null;
-  }
+export function matchesReportEvaluation(saved: ReportSnapshot | null, current: ReportSnapshot | null): boolean {
+  if (!saved || !current || saved.evaluatedAt !== current.evaluatedAt) return false;
+  // A compact demo can be recomputed after the app changes. Its sign-off only
+  // applies when the report contents still match the saved evaluation.
+  return JSON.stringify({ ...saved, signOff: undefined }) === JSON.stringify({ ...current, signOff: undefined });
 }
 
-export function writeReportSignOff(signOff: ReportSignOff): void {
-  if (typeof sessionStorage === "undefined") return;
-  try {
-    sessionStorage.setItem(REPORT_SIGN_OFF_KEY, JSON.stringify(signOff));
-  } catch {
-    // sessionStorage full/unavailable — the in-memory sign-off still works
-  }
+export function rememberReportSnapshot(current: ReportSnapshot): void {
+  if (!matchesReportEvaluation(readReportSnapshot(), current)) writeReportSnapshot(current);
 }

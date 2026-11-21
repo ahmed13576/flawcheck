@@ -9,7 +9,7 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import { useWizard } from "@/components/wizard/wizard-context";
-import { buildReportSnapshot, writeReportSnapshot } from "@/lib/report/session-snapshot";
+import { buildCurrentReportSnapshot, rememberReportSnapshot } from "@/lib/report/session-snapshot";
 import { citationRef } from "@/lib/report/content";
 import {
   DEFAULT_FOLIO_THEME,
@@ -158,8 +158,8 @@ export function FolioWorkspace() {
   const results = state.results;
   useEffect(() => {
     if (!results || results.readings.length === 0) return;
-    const snapshot = buildReportSnapshot(state, state.ui.evaluatedAt);
-    if (snapshot) writeReportSnapshot(snapshot);
+    const snapshot = buildCurrentReportSnapshot(state, state.ui.evaluatedAt);
+    if (snapshot) rememberReportSnapshot(snapshot);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results, state.ui.evaluatedAt]);
 

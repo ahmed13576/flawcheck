@@ -28,6 +28,11 @@ import {
   buildCsvPointerLine,
   citationRef,
   REPORT_UNIT_ASSUMPTION_COPY,
+  ASSESSMENT_SCOPE_COPY,
+  ENTERED_SIGN_OFF_COPY,
+  FROZEN_FULL_BENCHMARK_COPY,
+  UNKNOWN_RATE_COPY,
+  governingRateForDisplay,
   VERDICT_GLOSSARY,
   VERDICT_GLOSSARY_ORDER,
 } from "@/lib/report/content";
@@ -81,7 +86,7 @@ function flags(flagList: readonly string[]): string {
   return flagList.map((flag) => compact[flag] ?? formatFlagLabel(flag)).join("|");
 }
 function rlText(v: number | null): string {
-  return v === null ? "N/A — No Measurable Loss" : v <= 0 ? "0.0 — Immediate action" : v.toFixed(1);
+  return v === null ? "N/A — No validated rate" : v <= 0 ? "0.0 — Immediate action" : v.toFixed(1);
 }
 function sealText(audit: ReportAudit | null | undefined): string {
   return audit?.inputHash ?? "missing-server-seal";
@@ -181,7 +186,7 @@ export function buildClauseReferenceLines(metadata: ComponentMetadata): ClauseRe
     },
     {
       rule: "Remaining life",
-      text: "RL = (t_actual - t_required) / CR_governing, clamped to 0.0 yr at or below t_required; a non-positive governing rate reports N/A (no measurable loss).",
+      text: "RL = (t_actual - t_required) / CR_governing, clamped to 0.0 yr at or below t_required; when no positive validated rate is available, life is N/A. Missing or excluded history is not a measured zero.",
       citation: citationRef("api570_7_2"),
     },
   ];
@@ -189,7 +194,7 @@ export function buildClauseReferenceLines(metadata: ComponentMetadata): ClauseRe
 
 export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | null | undefined) {
   const signedOff: ReportSignOff | null = snapshot.signOff ?? null;
-  const chipText = signedOff ? `SIGNED OFF — ${signedOff.name}` : "Pending inspector sign-off";
+  const chipText = signedOff ? `Sign-off entered by ${signedOff.name}` : "Draft · Pending inspector sign-off";
   const unitLine = REPORT_UNIT_ASSUMPTION_COPY.replace("{csv}", snapshot.units.csvThickness).replace(
     "{meta}",
     snapshot.units.metadata,
@@ -217,6 +222,13 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
   // fan mounts only when at least one limiting CML has a positive validated
   // governing rate — the same guard the single-series trend curve used.
   const heatmapItems = toHeatmapItems(snapshot.readings);
+  const rawMaxRates = new Map<string, number>();
+  for (const reading of snapshot.readings) {
+    const id = reading.cml ?? reading.location;
+    for (const rate of [reading.rawCrLtMmYr, reading.rawCrStMmYr]) {
+      if (rate !== null && Number.isFinite(rate)) rawMaxRates.set(id, Math.max(rawMaxRates.get(id) ?? -Infinity, rate));
+    }
+  }
   const fanSeries = buildLimitingSeries(snapshot.readings, 5);
   const fanGeometry =
     fanSeries.some((s) => s.points.length >= 2 && (s.governingRateMmYr ?? 0) > 0)
@@ -241,7 +253,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
 
   return (
     <Document
-      title="FlawCheck WBT-S6 NDT Examination Report"
+      title="FlawCheck NDT Examination Report"
       author="FlawCheck deterministic TypeScript report route"
       creator="FlawCheck Next.js app / @react-pdf/renderer"
       producer="FlawCheck Next.js app / @react-pdf/renderer"
@@ -249,13 +261,18 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
       {/* ---------------- Page 1 — executive triage ---------------- */}
       <Page size="A4" orientation="landscape" style={styles.page}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={styles.title}>FlawCheck WBT-S6 NDT Examination Report</Text>
+          <Text style={styles.title}>FlawCheck NDT Examination Report</Text>
           <Text style={styles.small}>{chipText}</Text>
         </View>
         <Text style={styles.subtitle}>
           Generated {dateOnly(new Date().toISOString())} · Evaluation date {dateOnly(snapshot.evaluatedAt)} · Source {snapshot.sourceName}
         </Text>
         <Text style={styles.mono}>Canonical CSV/server seal: {seal}</Text>
+        <Text style={styles.small}>The seal pairs this PDF with the corresponding CSV.</Text>
+        <View style={styles.card}>
+          <Text style={{ fontSize: 8 }}>{ASSESSMENT_SCOPE_COPY} {UNKNOWN_RATE_COPY}</Text>
+          <Text style={{ fontSize: 8, marginTop: 3 }}>{FROZEN_FULL_BENCHMARK_COPY}</Text>
+        </View>
 
         {/* 1) Component context */}
         <Text style={styles.section}>Component context</Text>
@@ -326,7 +343,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
               `${n(r.historicalMinimumMm)}/${n(r.latestMm)}`,
               `${n(r.tPressureMm)}/${n(r.tStructuralMm)}/${n(r.tRequiredMm)}`,
               `${n(r.validatedShortTermRateMmYr, 3)}/${n(r.validatedLongTermRateMmYr, 3)}`,
-              `${n(r.governingRateMmYr, 3)}/${n(r.rawMaxRateMmYr, 3)}`,
+              `${n(governingRateForDisplay(r.governingRateMmYr), 3)}/${n(rawMaxRates.get(r.cmlId) ?? null, 3)}`,
               rlText(r.remainingLifeYears),
               flags(r.flags),
               verdictLabel(r.disposition),
@@ -362,26 +379,22 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           );
         })}
 
-        {/* 7) Report limits */}
-        <Text style={styles.section}>Report limits</Text>
-        <Text style={styles.small}>
-          This is a deterministic NDT examination aid based on supplied measurements and assumptions. It is not professional engineering certification, guaranteed code compliance, inspector replacement, API 570 interval approval, Fitness-for-Service approval, formal PDF/UA conformance, or final continued-service authorization.
-        </Text>
-        <Text style={styles.monoSmall}>{buildCsvPointerLine(snapshot.summary.total)}</Text>
         {footer}
       </Page>
 
       {/* ---------------- Page 2 — Master CML Register ---------------- */}
       <Page size="A4" orientation="landscape" style={styles.page}>
-        <Text style={styles.title}>Master CML Register — exactly one row per WBT-S6 CML</Text>
-        <Text style={styles.subtitle}>
-          All {snapshot.summary.total} readings reconcile to these {cmlRows.length} CML rows. Historical minimum governs disposition; latest and minimum are both shown.
-        </Text>
-        {tableRow(masterHeader, widths, true)}
+        <View fixed>
+          <Text style={styles.title}>Master CML Register</Text>
+          <Text style={styles.subtitle}>
+            {snapshot.summary.total} readings across {cmlRows.length} inspection points. Historical minimum governs disposition.
+          </Text>
+          {tableRow(masterHeader, widths, true)}
+        </View>
         {cmlRows.map((r) =>
           tableRow(
             [
-              r.cmlId.replace("WBT-S6 / ", "WBT-S6/"),
+              r.cmlId,
               r.scanCount,
               n(r.baselineMm),
               dash(r.previousMm === null ? null : n(r.previousMm)),
@@ -389,8 +402,8 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
               `${n(r.historicalMinimumMm)} ${r.historicalMinimumDate}`,
               `${n(r.tPressureMm)}/${n(r.tStructuralMm)}/${n(r.tRequiredMm)}`,
               `${n(r.validatedShortTermRateMmYr, 3)}/${n(r.validatedLongTermRateMmYr, 3)}`,
-              n(r.governingRateMmYr, 3),
-              n(r.rawMaxRateMmYr, 3),
+              n(governingRateForDisplay(r.governingRateMmYr), 3),
+              n(rawMaxRates.get(r.cmlId) ?? null, 3),
               rlText(r.remainingLifeYears),
               flags(r.flags),
               verdictLabel(r.disposition),
@@ -467,6 +480,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
 
         {/* Inspector sign-off — the same four fields master has always rendered. */}
         <Text style={styles.section}>Inspector sign-off</Text>
+        <Text style={styles.small}>{ENTERED_SIGN_OFF_COPY}</Text>
         <View style={styles.grid}>
           <View style={{ width: "25%", paddingRight: 4 }}>
             <Text style={styles.gridLabel}>Name</Text>
@@ -484,6 +498,13 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
             <Text style={styles.gridLabel}>Signature</Text>
             <Text style={styles.gridValue}>{signedOff?.signature ?? ""}</Text>
           </View>
+        </View>
+        <View wrap={false}>
+          <Text style={styles.section}>Report limits</Text>
+          <Text style={styles.small}>
+            This is a deterministic NDT examination aid based on supplied measurements and assumptions. It is not professional engineering certification, guaranteed code compliance, inspector replacement, API 570 interval approval, Fitness-for-Service approval, formal PDF/UA conformance, or final continued-service authorization.
+          </Text>
+          <Text style={styles.monoSmall}>{buildCsvPointerLine(snapshot.summary.total)}</Text>
         </View>
         {footer}
       </Page>

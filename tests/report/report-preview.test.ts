@@ -123,8 +123,8 @@ function renderReport(): string {
 describe("FS-12 locked /report preview — chrome and gating", () => {
   it("renders the exact preview banner and the light appearance attribute", () => {
     const markup = renderReport();
-    expect(markup).toContain("Report ready");
-    expect(markup).toContain("Sign off to enable PDF export and printing.");
+    expect(markup).toContain("Draft report");
+    expect(markup).toContain("Complete all four sign-off fields to download");
     expect(markup).toContain('data-appearance="light"');
     expect(markup).toContain("Printable inspection report");
   });
@@ -138,21 +138,26 @@ describe("FS-12 locked /report preview — chrome and gating", () => {
     expect(markup).toContain("ut_register_demo.csv");
   });
 
-  it("renders Download PDF and Print report DISABLED with the sign-off note", () => {
+  it("keeps downloads locked and explains that unsigned printing is a draft", () => {
     const markup = renderReport();
-    for (const label of ["Download PDF", "Print report"]) {
+    for (const label of ["Download PDF", "Download CSV"]) {
       const idx = markup.indexOf(label);
       expect(idx).toBeGreaterThan(-1);
       expect(markup.slice(Math.max(0, idx - 300), idx)).toContain("disabled");
     }
-    expect(markup).toContain("Available after inspector sign-off");
+    expect(markup).toContain("You can print a draft now.");
     expect(markup).toContain("Back to results");
   });
 
-  it('owns PDF + print (04-03): the page now wires window.print and the PDF fetch', () => {
-    const src = readFileSync('app/report/page.tsx', 'utf8');
-    expect(src).toContain('window.print');
-    expect(src).toContain('/api/report/pdf');
+  it("keeps historical reports readable and disables their sign-off and print controls", () => {
+    const html = renderToStaticMarkup(createElement(ReportDocument, {
+      snapshot: FIXTURE_SNAPSHOT,
+      exportEnabled: false,
+      onPrint: () => undefined,
+    }));
+    expect(html).toContain("Saved preview only");
+    expect(html).toMatch(/<fieldset disabled=""/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Print report<\/button>/);
   });
 });
 

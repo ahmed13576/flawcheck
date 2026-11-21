@@ -11,9 +11,6 @@
  * the render date). Every numeric cell goes through lib/wizard/format
  * (formatFixed: null/non-finite renders "—" — never Infinity/NaN). Verdict
  * TEXT reuses the repo's ACCEPT/RE-CHECK/FAIL strings via verdictLabel().
- *
- * Generation is gated to Phase 4 (locked decision): Download PDF / Print
- * report render DISABLED, zero PDF generation, zero print CSS.
  */
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
@@ -22,7 +19,7 @@ import { verdictLabel } from "@/components/wizard/verdict-chip";
 import type { ReadingResult, Verdict } from "@/lib/ingest/session";
 import type { ReportSnapshot, ReportSignOff } from "@/lib/report/session-snapshot";
 import type { ReportAudit } from "@/lib/report/audit";
-import { REPORT_UNIT_ASSUMPTION_COPY } from "@/lib/report/content";
+import { ASSESSMENT_SCOPE_COPY, ENTERED_SIGN_OFF_COPY, FROZEN_FULL_BENCHMARK_COPY, governingRateForDisplay, REPORT_UNIT_ASSUMPTION_COPY, SAVED_REPORT_COPY, UNKNOWN_RATE_COPY } from "@/lib/report/content";
 // 04-01: the pure presentation derivations moved to the shared content seam
 // (lib/report/content.ts — one source of truth, two renderers: this HTML
 // document and the plan 04-02 server PDF renderer). Re-exported here so the
@@ -99,6 +96,8 @@ export function ReportDocument({
   pdfError = null,
   csvPending = false,
   csvError = null,
+  exportEnabled = true,
+  focusHeading = false,
   variant = "preview",
 }: {
   snapshot: ReportSnapshot;
@@ -118,11 +117,13 @@ export function ReportDocument({
   pdfError?: string | null;
   csvPending?: boolean;
   csvError?: string | null;
+  exportEnabled?: boolean;
+  focusHeading?: boolean;
   /** "print" omits the preview banner + action footer (browser supplies chrome). */
   variant?: "preview" | "print";
 }) {
   const generated = dateOnly(generatedAt ?? new Date().toISOString());
-  const gateOpen = isSignOffComplete(signOff);
+  const gateOpen = exportEnabled && isSignOffComplete(signOff);
   const signOffName = signOff?.name ?? "";
   const unit = snapshot.units.metadata;
   const conclusions = buildConclusions(snapshot);
@@ -149,18 +150,18 @@ export function ReportDocument({
       {/* Top banner — on the dark chrome, per the mock. */}
       {variant === "preview" ? (
         <section
-          className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-primary"
+          className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-primary print:hidden"
           aria-label="Report preview ready"
         >
           <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div className="flex flex-col gap-1">
             <p className="text-sm font-medium">
-              {isSignOffComplete(signOff) ? "Signed off" : "Report ready"}
+              {!exportEnabled ? "Saved report" : gateOpen ? "Sign-off recorded" : "Draft report"}
             </p>
             <p className="text-xs text-muted-foreground">
-              {isSignOffComplete(signOff)
-                ? "PDF export and printing are enabled."
-                : "Sign off to enable PDF export and printing."}
+              {!exportEnabled ? SAVED_REPORT_COPY : gateOpen
+                ? "Download the PDF or CSV, or print the report."
+                : "You can print a draft now. Complete all four sign-off fields to download the PDF or CSV here."}
             </p>
           </div>
         </section>
@@ -170,21 +171,21 @@ export function ReportDocument({
       <article
         data-appearance="light"
         aria-label="Printable inspection report"
-        className="flex flex-col gap-6 rounded-xl border border-border bg-background p-8 text-foreground shadow-[0px_18px_45px_rgba(0,_0,_0,_0.28)]"
+        className="report-paper flex min-w-0 flex-col gap-6 rounded-xl border border-border bg-background p-4 text-foreground shadow-[0px_18px_45px_rgba(0,_0,_0,_0.28)] sm:p-8 print:border-0 print:p-0 print:shadow-none"
       >
         <header className="flex flex-col gap-4 border-b border-border pb-5">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3">
               <span className="size-3 rounded-full bg-accept" aria-hidden="true" />
-              <h1 className="text-2xl font-semibold tracking-tight">
+              <h1 tabIndex={focusHeading ? -1 : undefined} data-screen-heading={focusHeading ? true : undefined} className="text-2xl font-semibold tracking-tight">
                 FlawCheck Inspection Report
               </h1>
             </div>
-            <span className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] uppercase tracking-wide ${gateOpen ? "border-accept/40 bg-card text-accept" : "border-recheck/40 bg-card text-recheck"}`}>
-              {gateOpen ? `SIGNED OFF — ${signOffName}` : "Pending inspector sign-off"}
+            <span className={`max-w-full break-words rounded-xl border px-3 py-1.5 text-[11px] uppercase tracking-wide ${gateOpen ? "border-accept/40 bg-card text-accept" : "border-recheck/40 bg-card text-recheck"}`}>
+              {!exportEnabled ? "Saved preview only" : gateOpen ? `Sign-off entered by ${signOffName}` : "Draft · Pending inspector sign-off"}
             </span>
           </div>
-          <div className="grid grid-cols-4 gap-4 font-mono text-xs text-muted-foreground">
+          <div className="grid grid-cols-2 gap-4 break-words font-mono text-xs text-muted-foreground sm:grid-cols-4">
             <div>
               <span className="block text-[10px] uppercase tracking-wide">Generated</span>
               <span>{generated}</span>
@@ -208,6 +209,8 @@ export function ReportDocument({
               snapshot.units.metadata,
             )}
           </p>
+          <p className="border border-border bg-card p-3 text-sm">{ASSESSMENT_SCOPE_COPY} {UNKNOWN_RATE_COPY}</p>
+          <p className="border-2 border-border bg-card p-3 text-sm">{FROZEN_FULL_BENCHMARK_COPY}</p>
         </header>
 
         <section className="flex flex-col gap-4 border-b border-border pb-6">
@@ -243,7 +246,8 @@ export function ReportDocument({
         {/* Inspector sign-off prominently located near the top for accessible workflow */}
         <section className="flex flex-col gap-4 border-b border-border pb-6">
           <h2 className="text-xl font-semibold tracking-tight">Inspector sign-off</h2>
-          <div className="grid gap-4">
+          <p className="text-sm text-muted-foreground">{ENTERED_SIGN_OFF_COPY}</p>
+          <fieldset disabled={!exportEnabled} className="grid min-w-0 gap-4">
             <div className="flex flex-col gap-2">
               <label htmlFor="inspector-name" className="text-xs">
                 Name <span aria-hidden="true" className="text-destructive">*</span>
@@ -309,7 +313,7 @@ export function ReportDocument({
                 className="rounded-lg border border-input bg-card px-3 py-2 outline-none"
               />
             </div>
-          </div>
+          </fieldset>
         </section>
 
         <section className="flex flex-col gap-3 border-b border-border pb-6">
@@ -321,8 +325,13 @@ export function ReportDocument({
               </span>
             )}
           </div>
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full table-fixed text-left text-xs">
+          {variant === "preview" && totalReadings > REPORT_PAGE_SIZE && (
+            <p className="text-xs text-muted-foreground">
+              The browser prints this page of measurements. Download the PDF or CSV for the complete inspection-point register.
+            </p>
+          )}
+          <div tabIndex={0} role="region" aria-label="Measurements table" className="overflow-x-auto rounded-lg border border-border print:overflow-visible">
+            <table className="w-full min-w-[42rem] table-fixed text-left text-xs print:min-w-0">
               <thead className="bg-card text-muted-foreground">
                 <tr>
                   <th className={PAPER_TH} scope="col">CML / Location</th>
@@ -338,10 +347,10 @@ export function ReportDocument({
               <tbody className="font-mono">
                 {pageReadings.map((reading) => (
                   <tr key={reading.readingId} className="border-t border-border">
-                    <td className={`${PAPER_TD} font-sans`}>{cmlName(reading)}</td>
+                    <td className={`${PAPER_TD} font-sans [overflow-wrap:anywhere]`}>{cmlName(reading)}</td>
                     <td className={PAPER_TD}>{formatFixed(reading.tActualMm, 2)}</td>
                     <td className={PAPER_TD}>{formatFixed(reading.tRequiredMm, 2)}</td>
-                    <td className={PAPER_TD}>{formatFixed(reading.crGoverningMmYr, 3)}</td>
+                    <td className={PAPER_TD} title={governingRateForDisplay(reading.crGoverningMmYr) === null ? UNKNOWN_RATE_COPY : undefined}>{formatFixed(governingRateForDisplay(reading.crGoverningMmYr), 3)}</td>
                     <td className={PAPER_TD}>
                       {reading.rlYears === null
                         ? "—"
@@ -553,7 +562,7 @@ export function ReportDocument({
 
       {/* Action footer — omitted in print variant (browser supplies chrome). */}
       {variant === "preview" ? (
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
         <button
           type="button"
           onClick={onBack}
@@ -561,7 +570,7 @@ export function ReportDocument({
         >
           Back to results
         </button>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {pdfError ? (
             <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {pdfError}
@@ -579,7 +588,7 @@ export function ReportDocument({
             onClick={onDownloadPdf}
             className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Download PDF
+            {pdfPending ? "Preparing PDF…" : pdfError ? "Retry PDF download" : "Download PDF"}
           </button>
           <button
             type="button"
@@ -588,18 +597,19 @@ export function ReportDocument({
             onClick={onDownloadCsv}
             className="h-10 rounded-lg border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Download CSV
+            {csvPending ? "Preparing CSV…" : csvError ? "Retry CSV download" : "Download CSV"}
           </button>
           <button
             type="button"
+            disabled={!exportEnabled || !onPrint}
             onClick={onPrint}
-            className="h-10 rounded-lg border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-secondary/80"
+            className="h-10 rounded-lg border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Print report
           </button>
-          {!gateOpen ? (
+          {exportEnabled && !gateOpen ? (
             <span className="text-xs text-muted-foreground">
-              Available after inspector sign-off
+              PDF and CSV downloads are available after inspector sign-off.
             </span>
           ) : null}
         </div>
