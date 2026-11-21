@@ -83,11 +83,14 @@ beforeEach(() => {
   fakeClient.chat.completions.create.mockClear();
   delete process.env.FLAWCHECK_DISABLE_LLM;
   process.env.NEBIUS_API_KEY = "fixture-key";
+  vi.stubEnv("NEBIUS_MODEL_REASONING", "fixture-reasoning-model");
+  vi.stubEnv("NEBIUS_MODEL_EXTRACTION", "fixture-extraction-model");
 });
 
 afterEach(() => {
   delete process.env.FLAWCHECK_DISABLE_LLM;
   delete process.env.NEBIUS_API_KEY;
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
