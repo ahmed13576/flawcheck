@@ -183,9 +183,9 @@ describe("wizard reducer — parse-file (Screen 1 ingest)", () => {
 
 describe("wizard reducer — CR-01 regression: in/mils upload rows validate clean against the mm OD", () => {
   const MILS_CSV = [
-    "Reading_ID,Tank,Measured_Thickness_mils,Measurement_Date",
-    "R1,T1,465,2025-01-15",
-    "R2,T1,748,2025-01-15",
+    "Reading_ID,Tank,Grid_Position,Measured_Thickness_mils,Measurement_Date",
+    "R1,T1,A1,465,2025-01-15",
+    "R2,T1,A2,748,2025-01-15",
   ].join("\n");
 
   it("a healthy 748-mil wall is NOT flagged against a 114.3 mm OD", () => {
@@ -358,10 +358,10 @@ describe("wizard reducer — navigation", () => {
 // -- Plan 02-04 Task 2: mapping + row editing + blocking selector ----------------
 
 const INVALID_CSV = [
-  "Reading_ID,Tank,Measured_Thickness_mm,Measurement_Date",
-  "R1,T1,10.5,2024-01-15",
-  "R2,T1,abc,2024-02-20",
-  "R3,T1,-2,2024-03-25",
+  "Reading_ID,Tank,Grid_Position,Measured_Thickness_mm,Measurement_Date",
+  "R1,T1,A1,10.5,2024-01-15",
+  "R2,T1,A1,abc,2024-02-20",
+  "R3,T1,A1,-2,2024-03-25",
 ].join("\n");
 
 describe("wizard reducer — set-mapping revalidates (UI-07)", () => {
@@ -741,7 +741,8 @@ describe("wizard reducer — run-evaluation (UI-23)", () => {
     });
     expect(engineCalls).toBe(0);
     expect(result.ui.screen).toBe(2);
-    expect(result.ui.evaluationError).toBeNull();
+    expect(result.ui.evaluationError).toContain("input errors");
+    expect(result.ui.evaluating).toBe(false);
     expect(blockingChecks(undeclared).unitsUndeclared).toBe(true);
   });
 

@@ -13,6 +13,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   readSavedWizardState,
+  readSavedEvaluationForReport,
+  saveWizardState,
   serializeWizardState,
   WIZARD_SESSION_KEY,
 } from "@/components/wizard/wizard-context";
@@ -93,7 +95,7 @@ describe("CR-03 demo session re-hydration (wizard-context)", () => {
     expect(hydrated?.results?.readings).toHaveLength(420);
   });
 
-  it("adversarial stress test: round-trip idempotency and PT/MT preservation across repeated reloads", () => {
+  it("preserves edited full-demo input through reload without restoring the frozen exemption or stale results", () => {
     // 1. Full demo with custom PT/MT indication added
     const fullDemo = wizardReducer(createInitialState(), { type: "load-demo-full" });
     const evaluatedFull = wizardReducer(fullDemo, { type: "run-evaluation" });
@@ -122,27 +124,58 @@ describe("CR-03 demo session re-hydration (wizard-context)", () => {
 
     // 2. Cycle 1: Serialize -> Storage -> Re-hydrate
     const serialized1 = serializeWizardState(customPtmtState);
-    expect(JSON.parse(serialized1).__compactDemo).toBe(true);
+    expect(JSON.parse(serialized1).__compactDemo).toBeUndefined();
     mockStorage[WIZARD_SESSION_KEY] = serialized1;
 
     const hydrated1 = readSavedWizardState();
     expect(hydrated1?.ui.demoScope).toBe("full");
     expect(hydrated1?.rows).toHaveLength(4912);
-    expect(hydrated1?.results?.readings).toHaveLength(4912);
+    expect(hydrated1?.results).toBeNull();
+    expect(hydrated1?.ui.screen).toBe(2);
     expect(hydrated1?.ptmt.indications).toHaveLength(1);
     expect(hydrated1?.ptmt.indications[0].id).toBe("pt-custom-1");
 
     // 3. Cycle 2: Re-serialize hydrated state -> Storage -> Re-hydrate again
     const serialized2 = serializeWizardState(hydrated1!);
-    expect(JSON.parse(serialized2).__compactDemo).toBe(true);
+    expect(JSON.parse(serialized2).__compactDemo).toBeUndefined();
     mockStorage[WIZARD_SESSION_KEY] = serialized2;
 
     const hydrated2 = readSavedWizardState();
     expect(hydrated2?.ui.demoScope).toBe("full");
     expect(hydrated2?.rows).toHaveLength(4912);
-    expect(hydrated2?.results?.readings).toHaveLength(4912);
+    expect(hydrated2?.results).toBeNull();
     expect(hydrated2?.ptmt.indications).toHaveLength(1);
     expect(hydrated2?.ptmt.indications[0].id).toBe("pt-custom-1");
+  });
+
+  it("retains edited demo cells and declared units rather than rebuilding a pristine fixture", () => {
+    const original = wizardReducer(createInitialState(), { type: "load-demo" });
+    const edited = wizardReducer(wizardReducer(original, { type: "set-row-cell", row: 1, header: "Measured_Thickness_mm", value: "21" }), { type: "set-csv-thickness-unit", unit: "in" });
+    mockStorage[WIZARD_SESSION_KEY] = serializeWizardState(edited);
+    expect(JSON.parse(mockStorage[WIZARD_SESSION_KEY]).__compactDemo).toBeUndefined();
+    const restored = readSavedWizardState();
+    expect(restored?.rows[0].cells.Measured_Thickness_mm).toBe("21");
+    expect(restored?.units.csvThickness).toBe("in");
+    expect(restored?.results).toBeNull();
+  });
+
+  it("preserves a remapped full demo instead of compacting away the mapping change", () => {
+    const state = wizardReducer(wizardReducer(createInitialState(), { type: "load-demo-full" }), { type: "set-mapping", field: "measuredThickness", header: "Original_Scantling_mm" });
+    const serialized = serializeWizardState(state);
+    expect(JSON.parse(serialized).__compactDemo).toBeUndefined();
+    mockStorage[WIZARD_SESSION_KEY] = serialized;
+    expect(readSavedWizardState()?.mapping.measuredThickness).toBe("Original_Scantling_mm");
+  });
+
+  it("does not reconstruct an unverifiable legacy compact demo as an eligible frozen fixture", () => {
+    const state = wizardReducer(createInitialState(), { type: "load-demo-full" });
+    const legacy = JSON.stringify({ __compactDemo: true, ui: state.ui, ptmt: state.ptmt });
+    mockStorage[WIZARD_SESSION_KEY] = legacy;
+    const restored = readSavedWizardState();
+    expect(restored?.rows).toHaveLength(0);
+    expect(restored?.results).toBeNull();
+    expect(restored?.ui.evaluationError).toContain("cannot be verified");
+    expect(mockStorage[`${WIZARD_SESSION_KEY}:legacy-compact`]).toBe(legacy);
   });
 
   it("adversarial stress test: unevaluated Screen 2 demo re-hydrates without premature evaluation", () => {
@@ -158,6 +191,29 @@ describe("CR-03 demo session re-hydration (wizard-context)", () => {
     expect(hydrated?.ui.screen).toBe(2);
     expect(hydrated?.rows).toHaveLength(420);
     expect(hydrated?.results).toBeNull(); // Must not prematurely run evaluation
+  });
+
+  it("does not revive cleared results from a retained evaluation timestamp", () => {
+    const demo = wizardReducer(createInitialState(), { type: "load-demo" });
+    const evaluated = wizardReducer(demo, { type: "run-evaluation" });
+    mockStorage[WIZARD_SESSION_KEY] = serializeWizardState({ ...evaluated, results: null });
+    expect(readSavedWizardState()?.results).toBeNull();
+  });
+
+  it("revokes export eligibility if a new input cannot be persisted", () => {
+    const demo = wizardReducer(createInitialState(), { type: "load-demo" });
+    const evaluated = wizardReducer(demo, { type: "run-evaluation" });
+    saveWizardState(evaluated);
+    expect(readSavedEvaluationForReport()?.ui.evaluatedAt).toBe(evaluated.ui.evaluatedAt);
+    const originalSetItem = sessionStorage.setItem;
+    vi.mocked(sessionStorage.setItem).mockImplementation((key, value) => {
+      if (key === WIZARD_SESSION_KEY) throw new Error("Storage quota");
+      mockStorage[key] = value;
+    });
+    saveWizardState(createInitialState());
+    expect(originalSetItem).toHaveBeenCalledWith(WIZARD_SESSION_KEY, expect.any(String));
+    expect(readSavedWizardState()?.results?.summary.total).toBe(420);
+    expect(readSavedEvaluationForReport()).toBeNull();
   });
 });
 

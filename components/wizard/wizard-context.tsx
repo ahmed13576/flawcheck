@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   createInitialState,
+  unchangedWizardDemoScope,
   wizardReducer,
   type WizardAction,
   type WizardState,
@@ -26,12 +27,18 @@ interface WizardContextValue {
 const WizardContext = createContext<WizardContextValue | null>(null);
 
 export const WIZARD_SESSION_KEY = "flawcheck:wizard-state:v1";
+const WIZARD_CURRENT_EVALUATION_KEY = "flawcheck:wizard-current-evaluation:v1";
+const WIZARD_SAVE_INCOMPLETE = "save-incomplete";
+const COMPACT_DEMO_VERSION = 2;
 
 export function serializeWizardState(state: WizardState): string {
-  if (state.source.isDemo) {
+  const compactScope = unchangedWizardDemoScope(state);
+  if (compactScope !== null && compactScope === state.ui.demoScope) {
     // For demo scenario, save compact descriptor to prevent hitting browser 5MB sessionStorage quota
     return JSON.stringify({
       __compactDemo: true,
+      __compactDemoVersion: COMPACT_DEMO_VERSION,
+      hasResults: state.results !== null,
       ui: state.ui,
       ptmt: state.ptmt,
     });
@@ -62,6 +69,17 @@ export function readSavedWizardState(): WizardState | null {
     if (saved) {
       const parsed = JSON.parse(saved);
       if (parsed?.__compactDemo) {
+        if (parsed.__compactDemoVersion !== COMPACT_DEMO_VERSION || !["full", "subset"].includes(parsed.ui?.demoScope)) {
+          // Old descriptors omitted edited rows/mappings. Their missing data
+          // cannot be recovered or verified by rebuilding the bundled demo.
+          try {
+            const legacyKey = `${WIZARD_SESSION_KEY}:legacy-compact`;
+            if (sessionStorage.getItem(legacyKey) === null) sessionStorage.setItem(legacyKey, saved);
+          } catch { /* Keep the original key untouched until an explicit reload. */ }
+          const initial = createInitialState();
+          return { ...initial, ui: { ...initial.ui, legacyDemoNeedsReload: true,
+            evaluationError: "This saved demo cannot be verified because an older version did not retain all edits. The previous session record has been retained. Load a fresh bundled sample or upload the original CSV." } };
+        }
         // Re-hydrate demo scenario cleanly. CR-03: the scope stored on the
         // ui decides subset vs FULL register — always rebuild from the same
         // scope the user originally loaded (the full-register demo must not
@@ -71,18 +89,19 @@ export function readSavedWizardState(): WizardState | null {
         const demoBase = wizardReducer(createInitialState(), {
           type: restoredDemoScope === "full" ? "load-demo-full" : "load-demo",
         });
-        const hadResults = Boolean(parsed.ui?.evaluatedAt);
+        const hadResults = parsed.hasResults === true;
         const evaluated = hadResults
           ? wizardReducer(demoBase, { type: "run-evaluation" })
           : demoBase;
-        return {
+        const restored = {
           ...evaluated,
           ui: { ...evaluated.ui, ...(parsed.ui ?? {}) },
           ptmt: parsed.ptmt ? { ...evaluated.ptmt, ...parsed.ptmt } : evaluated.ptmt,
         };
+        return wizardReducer(createInitialState(), { type: "restore-session", state: restored });
       }
       if (parsed && typeof parsed === "object" && parsed.ui && parsed.csv) {
-        return parsed as WizardState;
+        return wizardReducer(createInitialState(), { type: "restore-session", state: parsed as WizardState });
       }
     }
   } catch {
@@ -120,6 +139,36 @@ export function readSavedWizardState(): WizardState | null {
   return null;
 }
 
+/** Direct report exports need the last successfully saved active evaluation. */
+export function readSavedEvaluationForReport(): WizardState | null {
+  try {
+    const evaluatedAt = sessionStorage.getItem(WIZARD_CURRENT_EVALUATION_KEY);
+    if (!evaluatedAt) return null;
+    const saved = readSavedWizardState();
+    return saved?.ui.evaluatedAt === evaluatedAt ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWizardState(state: WizardState): void {
+  try {
+    // If the new session exceeds storage capacity, preserve the older data but
+    // revoke its status as the active evaluation before the main write.
+    sessionStorage.setItem(WIZARD_CURRENT_EVALUATION_KEY, WIZARD_SAVE_INCOMPLETE);
+    if (state.ui.legacyDemoNeedsReload) return;
+    sessionStorage.setItem(WIZARD_SESSION_KEY, serializeWizardState(state));
+    if (state.rows.length && state.results && state.ui.evaluatedAt) {
+      sessionStorage.setItem(WIZARD_CURRENT_EVALUATION_KEY, state.ui.evaluatedAt);
+    } else {
+      sessionStorage.removeItem(WIZARD_CURRENT_EVALUATION_KEY);
+    }
+  } catch {
+    // In-memory work remains available. An unsaved evaluation cannot be
+    // treated as current on the direct report route.
+  }
+}
+
 export function WizardProvider({ children }: { children: ReactNode }) {
   // Always start from the identical server state (hydration-safe by construction);
   // any saved session is restored a moment after mount via the effect below.
@@ -131,7 +180,18 @@ export function WizardProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const saved = readSavedWizardState();
-    if (saved) dispatch({ type: "restore-session", state: saved });
+    if (!saved) return;
+    let recoveredOlderInput = false;
+    try {
+      recoveredOlderInput = saved.results !== null && sessionStorage.getItem(WIZARD_CURRENT_EVALUATION_KEY) === WIZARD_SAVE_INCOMPLETE;
+    } catch { /* An unavailable marker does not authorize direct report exports. */ }
+    dispatch({
+      type: "restore-session",
+      state: recoveredOlderInput
+        ? { ...saved, results: null, ui: { ...saved.ui, screen: saved.rows.length ? 2 : 1, evaluatedAt: null,
+          evaluationError: "The latest session could not be saved. Review the recovered inputs and run a new evaluation." } }
+        : saved,
+    });
   }, []);
 
   useEffect(() => {
@@ -139,13 +199,7 @@ export function WizardProvider({ children }: { children: ReactNode }) {
       skipFirstSaveRef.current = false;
       return;
     }
-    if (typeof sessionStorage !== "undefined") {
-      try {
-        sessionStorage.setItem(WIZARD_SESSION_KEY, serializeWizardState(state));
-      } catch {
-        // Storage full/unavailable: session-only convenience
-      }
-    }
+    saveWizardState(state);
   }, [state]);
 
   const value = useMemo(() => ({ state, dispatch }), [state]);

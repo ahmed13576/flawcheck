@@ -1,11 +1,12 @@
 import { useCallback } from "react";
-import { blockingChecks, hasBlockers, metadataProblems } from "@/lib/wizard/reducer";
+import { blockingChecks, hasBlockers, metadataProblems, unchangedWizardDemoScope } from "@/lib/wizard/reducer";
 import { useWizard } from "@/components/wizard/wizard-context";
 import { ColumnMappingPanel } from "@/components/wizard/column-mapping-panel";
 import { ParsedRowTable } from "@/components/wizard/parsed-row-table";
 import { MetadataForm } from "@/components/wizard/metadata-form";
 import { PtmtEntry } from "@/components/wizard/ptmt-entry";
 import { DemoBanner } from "@/components/wizard/demo-banner";
+import { ASSESSMENT_SCOPE_COPY, FROZEN_FULL_BENCHMARK_COPY, MODEL_TRANSFER_COPY, MODEL_DISABLE_SCOPE_COPY } from "@/lib/report/content";
 import type { TargetField, Unit } from "@/lib/ingest/session";
 
 function blockerSummary(parts: {
@@ -68,6 +69,7 @@ export function StageReview() {
     >
       <div className="spread-container">
         {state.ui.demoScope ? <DemoBanner scope={state.ui.demoScope} /> : null}
+        {unchangedWizardDemoScope(state) === "full" && <p role="note" className="mb-4 border-2 border-[var(--vermilion-ink)] bg-[var(--paper-raised)] p-4 text-sm">{FROZEN_FULL_BENCHMARK_COPY}</p>}
 
         <div className="mb-8 border-b border-[var(--ink)] pb-6">
           <div className="flex flex-wrap items-baseline justify-between gap-4">
@@ -140,6 +142,11 @@ export function StageReview() {
           </div>
         </div>
 
+        <p className="mt-6 border border-[var(--rule)] bg-[var(--paper-raised)] p-4 text-sm">{ASSESSMENT_SCOPE_COPY}</p>
+        <aside aria-label="Evaluation data sharing" className="mt-3 space-y-2 border border-[var(--rule)] p-4 text-sm">
+          <p>{MODEL_TRANSFER_COPY}</p>
+          <p>{MODEL_DISABLE_SCOPE_COPY}</p>
+        </aside>
         <div className="sticky bottom-0 z-20 mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ink)] bg-[var(--paper-raised)]/95 px-4 py-3 backdrop-blur-sm">
           <button
             type="button"

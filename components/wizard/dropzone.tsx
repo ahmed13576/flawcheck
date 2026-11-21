@@ -4,7 +4,7 @@
  * Dropzone — Screen 1 primary region (UI-SPEC Dropzone Interaction Contract,
  * restyled per Flowstep Screen 1 mock in 03-00). Idle: dashed token border,
  * centered lucide Upload icon in the orange primary + 'Drop your UT thickness
- * CSV here' + 'CSV up to 25 MB · Your file stays in this workspace' + Browse
+ * CSV here' + 'CSV up to 25 MB · Parsed in your browser' + Browse
  * files affordance. Dragover: border-primary bg-primary/5, reverting on
  * dragleave/drop (UI-01). Keyboard parity: the whole dropzone is a real
  * <button> — Enter/Space open browse; drag is never the only path (a11y
@@ -55,7 +55,7 @@ export function Dropzone({
         <span className="flex flex-col items-center gap-1 text-center">
           <span className="text-lg font-medium">Drop your UT thickness CSV here</span>
           <span className="text-muted-foreground">
-            CSV up to 25 MB · Your file stays in this workspace
+            CSV up to 25 MB · Parsed in your browser
           </span>
         </span>
         <span className="rounded-md bg-secondary px-6 py-2.5 text-sm font-medium text-secondary-foreground">

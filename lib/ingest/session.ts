@@ -25,6 +25,9 @@ export type TargetField =
 export const MAX_PTMT_INDICATIONS = 50;
 /** Hard cap on free-text notes, shared by the textareas and API schemas. */
 export const MAX_NOTES_LENGTH = 4000;
+// Shared by source validation and both downstream request schemas.
+export const MAX_READING_ID_LENGTH = 200;
+export const MAX_POINT_ID_LENGTH = 100;
 
 export interface ParsedRow {
   /** 1-based data-row index in original file order (row 1 = first data row). */

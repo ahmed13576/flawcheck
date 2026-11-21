@@ -4,6 +4,7 @@ import { useWizard } from "@/components/wizard/wizard-context";
 import { Dropzone } from "@/components/wizard/dropzone";
 import { PipelineGraph } from "@/components/ui/pipeline-graph";
 import { ConfirmDialog } from "@/components/wizard/confirm-dialog";
+import { MODEL_TRANSFER_COPY, EXPORT_TRANSFER_COPY, MODEL_DISABLE_SCOPE_COPY } from "@/lib/report/content";
 
 function isCsvFile(file: File): boolean {
   return file.name.toLowerCase().endsWith(".csv") || file.type === "text/csv";
@@ -61,6 +62,7 @@ export function StageIngest() {
       className="spread spread--hero spread--spined"
     >
       <div className="spread-container">
+        {ui.legacyDemoNeedsReload && <p role="alert" className="mb-4 border-2 border-[var(--vermilion-ink)] bg-[var(--paper-raised)] p-4 text-sm">{ui.evaluationError}</p>}
         <div className="spread-grid">
           <div className="hero-masthead">
             <span className="logotype logotype--hero">
@@ -72,7 +74,7 @@ export function StageIngest() {
           </div>
 
           <div className="page-left">
-            <p className="kicker">01 · WORKSPACE &amp; DUAL-ENGINE GUARANTEES</p>
+            <p className="kicker">01 · CALCULATION AND AI WORKFLOW</p>
             <h1 tabIndex={-1} data-screen-heading className="headline-display">
               Start with your inspection data.
             </h1>
@@ -185,15 +187,20 @@ export function StageIngest() {
               )}
 
               <div className="flex flex-wrap items-center gap-6 border-y border-[var(--rule)] py-3 text-xs text-[var(--ink-2)]" aria-label="Workspace assurances">
-                <span>CSV up to 25 MB · Your file stays in this workspace</span>
+                <span>CSV up to 25 MB · Parsed in your browser</span>
                 <span>·</span>
-                <span>Secure workspace</span>
+                <span>Local calculations</span>
                 <span>·</span>
-                <span>Offline-ready evaluation</span>
+                <span>AI-disabled calculation supported</span>
                 <span>·</span>
                 <span>Sample data available</span>
               </div>
 
+              <aside aria-label="Data sharing" className="space-y-2 border border-[var(--rule)] bg-[var(--paper-raised)] p-4 text-sm">
+                <p>{MODEL_TRANSFER_COPY}</p>
+                <p>{EXPORT_TRANSFER_COPY}</p>
+                <p>{MODEL_DISABLE_SCOPE_COPY}</p>
+              </aside>
               <div className="flex flex-col gap-3">
                 <button
                   type="button"
@@ -205,7 +212,7 @@ export function StageIngest() {
                   Explore a sample inspection
                 </button>
                 <p className="font-mono text-xs text-[var(--ink-2)]">
-                  Zenodo record 16780668 — WBT-S6 tank section, 420 real readings. Runs offline.
+                  Zenodo record 16780668 — WBT-S6 tank section, 420 historical readings. Calculations work with AI disabled.
                 </p>
 
                 <button

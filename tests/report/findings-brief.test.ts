@@ -410,12 +410,12 @@ describe("06-01 dashboard copy builders (UI-6.15 / UI-6.18 / UI-6.19)", () => {
     );
   });
 
-  it("CSV pointer: locked wording with en-US formatted total", () => {
+  it("CSV pointer describes the grouped register with an en-US total", () => {
     expect(buildCsvPointerLine(4912)).toBe(
-      "Full data: the complete register of 4,912 readings is available as a downloadable CSV export.",
+      "The canonical CSV groups 4,912 readings by inspection point and lists the source readings.",
     );
     expect(buildCsvPointerLine(0)).toBe(
-      "Full data: the complete register of 0 readings is available as a downloadable CSV export.",
+      "The canonical CSV groups 0 readings by inspection point and lists the source readings.",
     );
   });
 });
