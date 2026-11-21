@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { Download, FileText, Search } from "lucide-react";
+import { FileText, Search } from "lucide-react";
+import { FolioCsvExport } from "@/components/folio/FolioCsvExport";
 import { useWizard } from "@/components/wizard/wizard-context";
 import { ReasoningProvider, useReasoning } from "@/components/wizard/reasoning-context";
 import { PipelineStatusBar } from "@/components/wizard/pipeline-status-bar";
@@ -184,7 +185,6 @@ export function StageResultsFolio({
   const [tab, setTab] = useState<ResultsTab>("all");
   const [query, setQuery] = useState("");
   const [savedVisible, setSavedVisible] = useState(false);
-  const [csvDownloading, setCsvDownloading] = useState(false);
   const [unresolvedCitations, setUnresolvedCitations] = useState<Set<string>>(new Set());
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -279,31 +279,6 @@ export function StageResultsFolio({
     setSavedVisible(true);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => setSavedVisible(false), 2500);
-  };
-
-  const handleDownloadCanonicalCsv = async () => {
-    const snapshot = buildReportSnapshot(state, state.ui.evaluatedAt);
-    if (!snapshot) return;
-    setCsvDownloading(true);
-    try {
-      const res = await fetch("/api/report/csv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshot }),
-      });
-      if (!res.ok) return;
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `flawcheck-canonical-${(state.ui.evaluatedAt ?? new Date().toISOString()).slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } finally {
-      setCsvDownloading(false);
-    }
   };
 
   const jumpAndHighlightCml = (cmlId: string) => {
@@ -403,15 +378,8 @@ export function StageResultsFolio({
                 Searchable CML register &amp; AI reasoning.
               </h2>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={csvDownloading}
-                  onClick={handleDownloadCanonicalCsv}
-                  className="folio-btn-secondary"
-                >
-                  <Download className="size-4" aria-hidden="true" />
-                  <span>{csvDownloading ? "Exporting CSV…" : "Download Canonical CSV"}</span>
-                </button>
+                <FolioCsvExport evaluatedAt={state.ui.evaluatedAt}
+                  getSnapshot={() => buildReportSnapshot(state, state.ui.evaluatedAt)} />
                 <button
                   type="button"
                   onClick={() => {

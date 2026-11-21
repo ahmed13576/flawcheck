@@ -1,18 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { FolioRuntimeStatus } from "@/components/folio/FolioRuntimeStatus";
 import {
   DEFAULT_FOLIO_THEME,
   FOLIO_THEMES,
   type FolioThemeId,
 } from "@/lib/folio/themes";
-
-interface CapabilityStatus {
-  llmMode: "live" | "fallback";
-  reasoningModel: string;
-  extractionModel: string;
-  tavilyEnabled: boolean;
-}
 
 export interface FolioControlPanelProps {
   open: boolean;
@@ -34,8 +28,6 @@ export function FolioControlPanel({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const [capabilities, setCapabilities] = useState<CapabilityStatus | null>(null);
-  const [capabilitiesUnavailable, setCapabilitiesUnavailable] = useState(false);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -81,37 +73,6 @@ export function FolioControlPanel({
       triggerRef.current?.focus?.({ preventScroll: true });
     };
   }, [open]);
-
-  useEffect(() => {
-    if (!open || capabilities !== null) return;
-    let cancelled = false;
-    fetch("/api/capabilities", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`capabilities ${res.status}`);
-        return (await res.json()) as CapabilityStatus;
-      })
-      .then((data) => {
-        if (cancelled) return;
-        setCapabilities(data);
-        setCapabilitiesUnavailable(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setCapabilities(null);
-        setCapabilitiesUnavailable(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, capabilities]);
-
-  const modeLabel = capabilitiesUnavailable
-    ? "Status unavailable; evaluation still works"
-    : capabilities
-      ? capabilities.llmMode === "live"
-        ? "Live (Nebius Token Factory)"
-        : "Deterministic fallback"
-      : "Checking…";
 
   return (
     <dialog
@@ -205,46 +166,7 @@ export function FolioControlPanel({
 
           <div className="mt-6 border-t border-[var(--rule)] pt-4">
             <p className="micro-upper">Server Reasoning &amp; Code Lookup Runtime</p>
-            <dl className="mt-2 grid grid-cols-1 gap-1.5 text-xs text-[var(--ink-2)]">
-              <div className="flex justify-between gap-2 border-b border-[var(--rule)] py-1">
-                <dt>Inference mode</dt>
-                <dd className="font-mono font-medium text-[var(--ink)]">{modeLabel}</dd>
-              </div>
-              <div className="flex justify-between gap-2 border-b border-[var(--rule)] py-1">
-                <dt>Reasoning model</dt>
-                <dd
-                  className="truncate font-mono text-[var(--ink)]"
-                  title={capabilities?.reasoningModel}
-                >
-                  {capabilitiesUnavailable
-                    ? "Not reported"
-                    : capabilities?.reasoningModel ?? "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2 border-b border-[var(--rule)] py-1">
-                <dt>Extraction model</dt>
-                <dd
-                  className="truncate font-mono text-[var(--ink)]"
-                  title={capabilities?.extractionModel}
-                >
-                  {capabilitiesUnavailable
-                    ? "Not reported"
-                    : capabilities?.extractionModel ?? "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2 border-b border-[var(--rule)] py-1">
-                <dt>Tavily lookup</dt>
-                <dd className="font-mono text-[var(--ink)]">
-                  {capabilitiesUnavailable
-                    ? "Degraded / optional"
-                    : capabilities
-                      ? capabilities.tavilyEnabled
-                        ? "Enabled (server env)"
-                        : "Degraded / optional"
-                      : "—"}
-                </dd>
-              </div>
-            </dl>
+            {open && <FolioRuntimeStatus />}
           </div>
         </div>
 
