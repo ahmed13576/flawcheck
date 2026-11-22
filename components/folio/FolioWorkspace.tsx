@@ -287,7 +287,7 @@ export function FolioWorkspace() {
 
   return (
     <div className="folio-root" data-theme={theme} data-stage={currentStage}>
-      <a href="#main-content" className="skip-link">
+      <a href="#main-content" className="skip-link print:hidden">
         Skip to main content
       </a>
 

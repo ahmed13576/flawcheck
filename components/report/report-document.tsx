@@ -63,6 +63,12 @@ const TODAY = new Date().toISOString().slice(0, 10);
 
 /** Empty sign-off base for controlled-field merges. */
 const EMPTY_SIGN_OFF: ReportSignOff = { name: "", certification: "", date: "", signature: "" };
+const PRINT_SIGN_OFF_FIELDS = [
+  ["name", "Name"],
+  ["certification", "Certification"],
+  ["date", "Date"],
+  ["signature", "Signature"],
+] as const;
 
 /**
  * 04-03 sign-off gate — deliberately ALL FOUR fields (UI-SPEC region 2;
@@ -171,7 +177,7 @@ export function ReportDocument({
       <article
         data-appearance="light"
         aria-label="Printable inspection report"
-        className="report-paper flex min-w-0 flex-col gap-6 rounded-xl border border-border bg-background p-4 text-foreground shadow-[0px_18px_45px_rgba(0,_0,_0,_0.28)] sm:p-8 print:border-0 print:p-0 print:shadow-none"
+        className="report-paper flex min-w-0 flex-col gap-6 rounded-xl border border-border bg-background p-4 text-foreground shadow-[0px_18px_45px_rgba(0,_0,_0,_0.28)] sm:p-8 print:block print:space-y-4 print:border-0 print:p-0 print:shadow-none"
       >
         <header className="flex flex-col gap-4 border-b border-border pb-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -244,10 +250,10 @@ export function ReportDocument({
         </section>
 
         {/* Inspector sign-off prominently located near the top for accessible workflow */}
-        <section className="flex flex-col gap-4 border-b border-border pb-6">
+        <section className="flex flex-col gap-4 border-b border-border pb-6 print:break-inside-avoid">
           <h2 className="text-xl font-semibold tracking-tight">Inspector sign-off</h2>
           <p className="text-sm text-muted-foreground">{ENTERED_SIGN_OFF_COPY}</p>
-          <fieldset disabled={!exportEnabled} className="grid min-w-0 gap-4">
+          <fieldset disabled={!exportEnabled} className="grid min-w-0 gap-4 print:hidden">
             <div className="flex flex-col gap-2">
               <label htmlFor="inspector-name" className="text-xs">
                 Name <span aria-hidden="true" className="text-destructive">*</span>
@@ -314,9 +320,17 @@ export function ReportDocument({
               />
             </div>
           </fieldset>
+          <dl className="hidden grid-cols-2 gap-x-4 gap-y-2 text-sm print:grid">
+            {PRINT_SIGN_OFF_FIELDS.map(([field, label]) => (
+              <div key={field} className="min-w-0">
+                <dt className="font-medium">{label}</dt>
+                <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{signOff?.[field].trim() || "—"}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
-        <section className="flex flex-col gap-3 border-b border-border pb-6">
+        <section className="flex flex-col gap-3 border-b border-border pb-6 print:block print:space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold tracking-tight">CML measurements</h2>
             {totalReadings > REPORT_PAGE_SIZE && (
@@ -340,13 +354,13 @@ export function ReportDocument({
                   <th className={PAPER_TH} scope="col">CR gov.</th>
                   <th className={PAPER_TH} scope="col">RL</th>
                   <th className={PAPER_TH} scope="col">Next inspection</th>
-                  <th className={PAPER_TH} scope="col">Flags</th>
+                  <th className={`${PAPER_TH} print:w-[18%]`} scope="col">Flags</th>
                   <th className={PAPER_TH} scope="col">Verdict</th>
                 </tr>
               </thead>
               <tbody className="font-mono">
                 {pageReadings.map((reading) => (
-                  <tr key={reading.readingId} className="border-t border-border">
+                  <tr key={reading.readingId} className="border-t border-border print:break-inside-avoid">
                     <td className={`${PAPER_TD} font-sans [overflow-wrap:anywhere]`}>{cmlName(reading)}</td>
                     <td className={PAPER_TD}>{formatFixed(reading.tActualMm, 2)}</td>
                     <td className={PAPER_TD}>{formatFixed(reading.tRequiredMm, 2)}</td>
@@ -374,7 +388,7 @@ export function ReportDocument({
                         "—"
                       )}
                     </td>
-                    <td className={`${PAPER_TD} font-sans`}>
+                    <td className={`${PAPER_TD} font-sans print:[overflow-wrap:anywhere]`}>
                       {reading.flags.length === 0
                         ? "—"
                         : reading.flags
@@ -421,7 +435,7 @@ export function ReportDocument({
               No PT/MT indications recorded for this evaluation.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-border">
+            <div className="overflow-x-auto rounded-lg border border-border print:overflow-visible">
               <table className="w-full text-left text-sm">
                 <thead className="bg-card text-xs text-muted-foreground">
                   <tr>
@@ -434,7 +448,7 @@ export function ReportDocument({
                 </thead>
                 <tbody>
                   {snapshot.indications.map((indication) => (
-                    <tr key={indication.id} className="border-t border-border">
+                    <tr key={indication.id} className="border-t border-border print:break-inside-avoid">
                       <td className={PAPER_TD}>{indication.method}</td>
                       <td className={PAPER_TD}>
                         {indication.morphology === "linear" ? "Linear" : "Rounded"}
@@ -462,11 +476,11 @@ export function ReportDocument({
               All readings and indications accept — no clause-cited exceptions in this evaluation.
             </p>
           ) : (
-            <ol className="flex list-decimal flex-col gap-3 pl-6 text-sm leading-6">
+            <ol className="flex list-decimal flex-col gap-3 pl-6 text-sm leading-6 print:block print:space-y-1 print:pl-14 print:leading-snug">
               {conclusions.map((line, i) => (
                 <li
                   key={`${i}-${line.citationId ?? "nocite"}`}
-                  className="rounded-sm border-l-2 border-l-primary border-y border-r border-y-primary/40 border-r-primary/40 bg-card px-4 py-3"
+                  className="rounded-sm border-l-2 border-l-primary border-y border-r border-y-primary/40 border-r-primary/40 bg-card px-4 py-3 print:break-inside-avoid print:border-0 print:px-0 print:py-0"
                 >
                   {line.text}
                   {line.citationId && (
@@ -484,7 +498,7 @@ export function ReportDocument({
             {VERDICT_GLOSSARY_ORDER.map((verdict) => {
               const entry = VERDICT_GLOSSARY[verdict];
               return (
-                <div key={verdict} className="flex flex-col gap-0.5">
+                <div key={verdict} className="flex flex-col gap-0.5 print:break-inside-avoid">
                   <p className="text-xs">
                     <span className="font-semibold">{verdictLabel(verdict)}</span>
                     <span className="text-muted-foreground">{` — ${entry.plain}`}</span>

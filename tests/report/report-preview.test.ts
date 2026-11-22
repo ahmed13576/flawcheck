@@ -276,6 +276,25 @@ describe("FS-12 sign-off is non-functional in Phase 3", () => {
     expect(markup).toContain("All values converted to mm (canonical).");
     expect(markup).toContain("Audit appendix");
   });
+
+  it("prints all entered sign-off values as wrapping text instead of form controls", () => {
+    const signOff = {
+      name: "Example Inspector",
+      certification: "Fictional-L2-001",
+      date: "2026-11-23",
+      signature: "Synthetic signature ".repeat(9).trim(),
+    };
+    const markup = renderToStaticMarkup(
+      createElement(ReportDocument, { snapshot: FIXTURE_SNAPSHOT, signOff }),
+    );
+    const printedFields = markup.match(/<dl class="hidden[^>]*print:grid[^>]*>(.*?)<\/dl>/)?.[1];
+
+    expect(markup).toMatch(/<fieldset class="[^"]*print:hidden"/);
+    expect(printedFields).toContain("overflow-wrap:anywhere");
+    for (const value of Object.values(signOff)) {
+      expect(printedFields).toContain(value);
+    }
+  });
 });
 
 describe("final-milestone-review additions — Rev 0 header (REPT-01) + PLAT-03 sources", () => {
