@@ -8,6 +8,7 @@
  * defensive shape check — sessionStorage can hold anything — and returns null
  * on absent/corrupt payloads.
  */
+import { parseIsoUtc } from "@/lib/calc/dates";
 import type {
   ComponentMetadata,
   EvaluationResults,
@@ -29,6 +30,17 @@ export interface ReportSignOff {
   certification: string;
   date: string;
   signature: string;
+}
+
+/** Require the four entered fields and a real calendar date before exporting. */
+export function isSignOffComplete(signOff: ReportSignOff | null | undefined): boolean {
+  return Boolean(
+    signOff &&
+    signOff.name.trim() &&
+    signOff.certification.trim() &&
+    parseIsoUtc(signOff.date.trim()) &&
+    signOff.signature.trim()
+  );
 }
 
 export interface ReportSnapshot {

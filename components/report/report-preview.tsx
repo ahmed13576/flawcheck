@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ReportDocument, isSignOffComplete } from "@/components/report/report-document";
+import { ReportDocument } from "@/components/report/report-document";
 import { readReportAudit } from "@/lib/report/audit";
-import { withSignOff, writeReportSnapshot, type ReportSignOff, type ReportSnapshot } from "@/lib/report/session-snapshot";
+import { isSignOffComplete, withSignOff, writeReportSnapshot, type ReportSignOff, type ReportSnapshot } from "@/lib/report/session-snapshot";
 
 const EXPORT_TIMEOUT_MS = 30_000;
 

@@ -17,7 +17,7 @@ import { LockKeyhole } from "lucide-react";
 import { formatFixed, formatFlagLabel } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import type { ReadingResult, Verdict } from "@/lib/ingest/session";
-import type { ReportSnapshot, ReportSignOff } from "@/lib/report/session-snapshot";
+import { isSignOffComplete, type ReportSnapshot, type ReportSignOff } from "@/lib/report/session-snapshot";
 import type { ReportAudit } from "@/lib/report/audit";
 import { ASSESSMENT_SCOPE_COPY, ENTERED_SIGN_OFF_COPY, FROZEN_FULL_BENCHMARK_COPY, governingRateForDisplay, REPORT_UNIT_ASSUMPTION_COPY, SAVED_REPORT_COPY, UNKNOWN_RATE_COPY } from "@/lib/report/content";
 // 04-01: the pure presentation derivations moved to the shared content seam
@@ -69,23 +69,6 @@ const PRINT_SIGN_OFF_FIELDS = [
   ["date", "Date"],
   ["signature", "Signature"],
 ] as const;
-
-/**
- * 04-03 sign-off gate — deliberately ALL FOUR fields (UI-SPEC region 2;
- * UI-52's three-field condition is implied by it — do not "fix" to three).
- * Exported pure for the node test-suite.
- */
-export function isSignOffComplete(
-  signOff: ReportSignOff | null | undefined,
-): boolean {
-  if (!signOff) return false;
-  return (
-    signOff.name.trim().length > 0 &&
-    signOff.certification.trim().length > 0 &&
-    signOff.date.trim().length > 0 &&
-    signOff.signature.trim().length > 0
-  );
-}
 
 export function ReportDocument({
   snapshot,

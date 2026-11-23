@@ -141,6 +141,18 @@ describe("POST /api/report/pdf", () => {
     expect(res.status).toBe(400);
   });
 
+  it.each([
+    { name: "   " },
+    { certification: " " },
+    { date: " " },
+    { date: "2026-02-30" },
+    { signature: "  " },
+  ])("rejects an invalid sign-off field: %j", async (override) => {
+    const res = await post(body({ signOff: { ...SIGN_OFF, ...override } }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("complete inspector sign-off") });
+  });
+
   it("returns 400 when signOff is absent", async () => {
     const bad = body();
     (bad.snapshot as Record<string, unknown>).signOff = null;

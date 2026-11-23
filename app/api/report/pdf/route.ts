@@ -10,6 +10,7 @@
  */
 import { renderToBuffer } from "@react-pdf/renderer";
 import { buildPdfDocument } from "@/components/report/pdf-document";
+import { isSignOffComplete } from "@/lib/report/session-snapshot";
 import { ReportPdfRequestSchema } from "@/lib/report/snapshot-schema";
 import { sha256HexFromCanonicalCsv, snapshotToCanonicalCsv } from "@/lib/report/canonical-csv";
 
@@ -46,14 +47,7 @@ export async function POST(req: Request) {
   }
 
   const { snapshot, audit } = parsed.data;
-  const signOff = snapshot.signOff ?? null;
-  if (
-    !signOff ||
-    signOff.name.length === 0 ||
-    signOff.certification.length === 0 ||
-    signOff.date.length === 0 ||
-    signOff.signature.length === 0
-  ) {
+  if (!isSignOffComplete(snapshot.signOff)) {
     return errorJson(
       "report requires a complete inspector sign-off (name, certification, date, signature)",
       400,
