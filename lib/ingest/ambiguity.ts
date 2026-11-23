@@ -1,5 +1,4 @@
 import { parseIsoUtc } from "../calc/dates";
-import { roundTo } from "../calc/round";
 import { toMm } from "../calc/units";
 import { detectGridPositionColumn, readingIdentity } from "./identity";
 import { normalizeHeader } from "./map";
@@ -70,7 +69,8 @@ export function ambiguityIssues(rows: ParsedRow[], mapping: Record<TargetField, 
   const date = (row: ParsedRow) => rowDates.get(row) ?? null;
   const mm = (row: ParsedRow, header: string | null) => {
     const value = header ? parseNumericCell((row.cells[header] ?? "").trim()) : null;
-    return value !== null && Number.isFinite(value) ? roundTo(toMm(value, unit), 6) : null;
+    // Grouping uses the unrounded thickness, so rounding here can mask a conflicting value.
+    return value !== null && Number.isFinite(value) ? toMm(value, unit) : null;
   };
   for (const group of groups.values()) {
     const dated = group.filter(row => date(row) !== null).sort((a, b) => date(a)!.getTime() - date(b)!.getTime());

@@ -41,6 +41,22 @@ describe("supported import ambiguity", () => {
     expect(check(data, { tInitial: "initial", tPrevious: "previous" })).toEqual([]);
   });
 
+  it("rejects a wide history mismatch even when it rounds to the dated thickness", () => {
+    const data = [
+      ["a", "T", "A1", "10.1000002", "2024-01-01", "", ""],
+      ["b", "T", "A1", "10.0", "2025-01-01", "10.0999998", "10.0999998"],
+    ];
+    const mappedHistory = { tInitial: "initial", tPrevious: "previous" };
+    expect(check(data, mappedHistory)).toMatchObject([
+      { row: 2, field: "tInitial", severity: "error" },
+      { row: 2, field: "tPrevious", severity: "error" },
+    ]);
+
+    data[1][5] = "10.100000200";
+    data[1][6] = "10.1000002";
+    expect(check(data, mappedHistory)).toEqual([]);
+  });
+
   it("keeps distinct dated points valid", () => {
     expect(check([["a", "T", "A1", "8", "2024-01-01"], ["b", "T", "A2", "7", "2024-01-01"], ["c", "T", "A1", "7", "2025-01-01"]])).toEqual([]);
   });
