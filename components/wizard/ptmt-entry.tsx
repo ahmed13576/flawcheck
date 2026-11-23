@@ -143,6 +143,15 @@ function IndicationRow({
         />
       )}
 
+      <label className="flex min-h-9 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={indication.crackSuspect}
+          onChange={(event) => onUpdate({ crackSuspect: event.target.checked })}
+        />
+        Suspected crack
+      </label>
+
       {problem && <p role="status" className="basis-full text-xs text-fail">{problem}</p>}
 
       <div className="flex min-w-40 flex-1 flex-col gap-1">
