@@ -24,6 +24,7 @@ import { criteria } from "./criteria";
 export interface IndicationResult {
   verdict: Verdict;
   detail: string;
+  qualitativeBasis: string;
   citationId: string;
 }
 
@@ -42,12 +43,14 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
       return {
         verdict: "re_check",
         detail: "Verify crack-suspect indication with Level 2/3 inspector.",
+        qualitativeBasis: "The indication meets the non-relevance criterion, but suspected cracking requires review by a qualified inspector.",
         citationId,
       };
     }
     return {
       verdict: "accept",
       detail: `Non-relevant per relevance threshold (${c.relevance_threshold_mm} mm).`,
+      qualitativeBasis: "The indication meets the non-relevance criterion.",
       citationId,
     };
   }
@@ -58,6 +61,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
       verdict: "reject",
       detail:
         "Relevant linear indications are rejected — escalate to Level 2/3 inspector evaluation.",
+      qualitativeBasis: "The indication is relevant and fails the linear-indication rule. Refer it to a qualified inspector.",
       citationId,
     };
   }
@@ -71,6 +75,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
     return {
       verdict: "reject",
       detail: `Aligned rounded cluster: ${ind.count} indications within ${cluster.max_separation_edge_to_edge_mm} mm separation.`,
+      qualitativeBasis: "The rounded indications fail the aligned-cluster rule.",
       citationId,
     };
   }
@@ -80,6 +85,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
     return {
       verdict: "reject",
       detail: `Rounded indication exceeds ${c.limits.max_rounded_dimension_mm.toFixed(1)} mm limit.`,
+      qualitativeBasis: "The relevant rounded indication exceeds the size limit.",
       citationId,
     };
   }
@@ -87,6 +93,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
   return {
     verdict: "accept",
     detail: "Relevant rounded within limit.",
+    qualitativeBasis: "The relevant rounded indication is within the applicable limits.",
     citationId,
   };
 }

@@ -1,9 +1,8 @@
 /**
  * Server-side narrative lints — 03-02 Task 1 (Pattern R6). Pure string
  * functions with ZERO imports (verified by a source scan in the test suite):
- * every dependency — the allowlist, the citation ids, the expected verdict,
- * the verbatim corpus — is passed in by the caller, which builds all of them
- * from the single buildNarrativeContext object (drift impossible by design).
+ * the caller supplies the numeric policy, citation IDs, expected verdict,
+ * and verbatim corpus. Qualitative live drafts receive no numeric allowance.
  *
  * Rejection handling contract: a failing lint never serves the narrative —
  * the route swaps in the deterministic fallback (UI-42 / T-03-05).

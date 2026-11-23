@@ -46,7 +46,7 @@ let scriptedThrow: Error | null = null;
 const fakeClient = {
   chat: {
     completions: {
-      create: vi.fn(async () => {
+      create: vi.fn<(body: { messages: { role: string; content: string }[] }) => Promise<ReturnType<typeof streamOf>>>(async () => {
         if (scriptedThrow) throw scriptedThrow;
         if (!scriptedChunks) throw new Error("fixture stream not scripted");
         return streamOf(scriptedChunks);
@@ -184,6 +184,10 @@ describe("POST /api/reasoning/narrative — enabled path", () => {
     ];
     const res = await post(cmlBody());
     expect(res.status).toBe(200);
+    const [outbound] = fakeClient.chat.completions.create.mock.calls[0];
+    const userPrompt = outbound.messages.find((message) => message.role === "user")?.content;
+    expect(userPrompt).toContain('"thickness_band":"accept"');
+    expect(userPrompt?.replace(/\[\[cite:[a-z0-9_]+\]\]/g, "")).not.toMatch(/\p{N}/u);
     const frames = await framesOf(res);
     expect(frames[frames.length - 1]).toBeNull(); // [DONE] sentinel parses null
     const deltas = frames.filter((f) => f?.type === "delta");

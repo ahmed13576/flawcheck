@@ -9,9 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/reasoning/narrative/route";
 import { parseNarrativeFrame, type MetadataSlice } from "@/lib/reasoning/schemas";
 import { FALLBACK_CLOSING_SENTENCE } from "@/lib/reasoning/fallback";
-import { numericConsistency } from "@/lib/reasoning/lints";
-import { buildNarrativeContext } from "@/lib/reasoning/narrative-context";
-import { criteria } from "@/lib/calc/criteria";
+import { narrativeQuantityConsistency } from "@/lib/reasoning/lints";
 import type { ReadingResult } from "@/lib/ingest/session";
 
 vi.mock("@/lib/llm/client", () => ({
@@ -169,7 +167,7 @@ describe("contradiction-swap (open-question resolution 1, offline route pin)", (
     expect(frames[frames.length - 1]).toBeNull(); // [DONE]
   });
 
-  it("mid-stream sentence-guard rejection: every relayed delta passes numericConsistency", async () => {
+  it("mid-stream sentence-guard rejection: every relayed delta remains qualitative", async () => {
     scriptedChunks = [
       { choices: [{ delta: { content: "Review the measured wall against the computed requirement. " } }] },
       { choices: [{ delta: { content: "Local pitting reaches 3.90 mm depth. " } }] },
@@ -182,21 +180,13 @@ describe("contradiction-swap (open-question resolution 1, offline route pin)", (
       }),
     );
     const frames = await framesOf(res);
-    const ctx = buildNarrativeContext({
-      kind: "cml",
-      reading: READING,
-      metadata: METADATA,
-      extraction: EXTRACTION,
-      history: null,
-      thresholds: criteria.ptmt,
-    });
     // Assert the prefix-invariant at every relayed point: the joined deltas
     // after each frame pass the numeric scan (partial render stays truthful).
     let relayed = "";
     for (const f of frames) {
       if (f?.type === "delta") {
         relayed += (f as { text: string }).text;
-        expect(numericConsistency(relayed, ctx.allowedNumbers)).toBe(true);
+        expect(narrativeQuantityConsistency(relayed, new Set(), true)).toBe(true);
       }
     }
     expect(relayed).not.toContain("3.90");

@@ -141,16 +141,11 @@ export async function POST(req: Request) {
               kind: "cml",
               reading: request.reading,
               metadata: request.metadata,
-              metadataUnit: request.metadata.metadataUnit, // CR-03: convert to canonical mm
               extraction: request.extraction,
-              history: request.history,
-              thresholds: criteria.ptmt,
             })
           : buildNarrativeContext({
               kind: "ptmt",
               indication: request.indication,
-              extraction: null,
-              thresholds: criteria.ptmt,
             });
       const verdict = request.kind === "cml" ? request.reading.verdict : request.indication.verdict;
       const verdictLabel = VERDICT_LABELS[verdict];
@@ -169,7 +164,7 @@ export async function POST(req: Request) {
       const startedAt = Date.now();
       let upstream: Awaited<ReturnType<typeof openStream>>;
       try {
-        upstream = await openStream(request, ctx, verdictLabel, req.signal);
+        upstream = await openStream(ctx, verdictLabel, req.signal);
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : String(e) });
         safeEnqueue("data: [DONE]\n\n");
@@ -248,7 +243,6 @@ export async function POST(req: Request) {
 
 /** Open the Nemotron 3.5 Super VL upstream stream (A2 timeout + browser disconnect). */
 function openStream(
-  request: import("@/lib/reasoning/schemas").NarrativeRequest,
   ctx: ReturnType<typeof buildNarrativeContext>,
   verdictLabel: string,
   signal: AbortSignal,

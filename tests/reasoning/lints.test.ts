@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { criteria } from "@/lib/calc/criteria";
-import type { ComponentMetadata, ReadingResult } from "@/lib/ingest/session";
 import {
   numericConsistency,
   verdictAgreement,
@@ -11,59 +10,16 @@ import {
   splitSentences,
   runFinalLints,
 } from "@/lib/reasoning/lints";
-import { buildNarrativeContext, numericAllowlist } from "@/lib/reasoning/narrative-context";
 import { VERDICT_LABELS, FALLBACK_CLOSING_SENTENCE } from "@/lib/reasoning/fallback";
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */
 /* ------------------------------------------------------------------ */
 
-const reading: ReadingResult = {
-  readingId: "R1",
-  location: "CML-1",
-  cml: "CML-1",
-  date: "2025-01-15",
-  tActualMm: 3.85,
-  tPressureMm: 3.2,
-  tStructuralMm: 2.5,
-  tRequiredMm: 4.2,
-  crLtMmYr: 0.03,
-  crStMmYr: null,
-  rawCrLtMmYr: 0.03,
-  rawCrStMmYr: null,
-  crGoverningMmYr: 0.03,
-  rlYears: 12.3,
-  nextInspection: { date: "2030-01-15", intervalYears: 5 },
-  flags: [],
-  verdict: "re_check",
-  citations: ["api574_10_5_1_4", "api570_7_2"],
+const ctx = {
+  allowedNumbers: new Set([3.85, 3.9, 4.2, 0.25, 0.03, 12.3]),
+  allowedCitationIds: ["api574_10_5_1_4", "api570_7_2"],
 };
-
-const metadata: ComponentMetadata = {
-  od: 114.3,
-  tNominal: 6.02,
-  fca: 1,
-  tStructural: 2.5,
-  designCode: "ASME B31.3 — 2024 Edition",
-  pipeClass: 1,
-  gaugeUncertainty: 0.25,
-  pressureUnit: "MPa",
-  designPressure: 4,
-  allowableStress: 138,
-  e: 1,
-  w: 1,
-  y: 0.4,
-  formula: "asme_b31_3_straight_pipe",
-};
-
-const ctx = buildNarrativeContext({
-  kind: "cml",
-  reading,
-  metadata,
-  extraction: null,
-  history: null,
-  thresholds: criteria.ptmt,
-});
 
 const CORPUS = criteria.citations.map((c) => `${c.title} ${c.scope_note}`);
 
@@ -87,14 +43,7 @@ function lint(text: string) {
 
 describe("numericConsistency", () => {
   it("passes when every literal is an allowed variant, designators included (Pitfall 1)", () => {
-    const allowed = buildNarrativeContext({
-      kind: "cml",
-      reading,
-      metadata,
-      extraction: null,
-      history: null,
-      thresholds: criteria.ptmt,
-    }).allowedNumbers;
+    const allowed = ctx.allowedNumbers;
     expect(
       numericConsistency("t-actual 3.85 mm against t-required 4.20 mm per ASME B31.3.", allowed),
     ).toBe(true);
@@ -114,7 +63,7 @@ describe("numericConsistency", () => {
   });
 
   it("pins the A6 boundary: 4.198 IS allowed when raw 4.19834 was injected", () => {
-    const allowed = numericAllowlist([4.19834]);
+    const allowed = new Set([4.19834, 4.198, 4.2]);
     expect(numericConsistency("the computed 4.198 mm", allowed)).toBe(true);
     expect(numericConsistency("the invented 4.1983 mm", allowed)).toBe(false);
     expect(numericConsistency("the invented 4.19834 mm", allowed)).toBe(true);
@@ -192,27 +141,27 @@ describe("citationAllowlistLint", () => {
     expect(
       citationAllowlistLint(
         "clause [[cite:api574_10_5_1_4]] and life [[cite:api570_7_2]]",
-        reading.citations,
+        ctx.allowedCitationIds,
       ),
     ).toBe(true);
-    expect(citationAllowlistLint("no citations at all", reading.citations)).toBe(true);
+    expect(citationAllowlistLint("no citations at all", ctx.allowedCitationIds)).toBe(true);
   });
 
   it("hard-rejects a wrong-context id that exists in the global allowlist (A8)", () => {
     expect(
-      citationAllowlistLint("pressure design [[cite:asme_b31_3_304_1_2]]", reading.citations),
+      citationAllowlistLint("pressure design [[cite:asme_b31_3_304_1_2]]", ctx.allowedCitationIds),
     ).toBe(false);
   });
 
   it("WR-05: hard-rejects malformed cite machinery the strict grammar never matched", () => {
     // A digit-free malformed id historically passed ALL four lints (no token
     // was recognized) and reached the reader as raw machinery text.
-    expect(citationAllowlistLint("prose [[cite:FOO]] end", reading.citations)).toBe(false);
-    expect(citationAllowlistLint("prose [[cite:]] end", reading.citations)).toBe(false);
+    expect(citationAllowlistLint("prose [[cite:FOO]] end", ctx.allowedCitationIds)).toBe(false);
+    expect(citationAllowlistLint("prose [[cite:]] end", ctx.allowedCitationIds)).toBe(false);
     // Valid tokens are stripped before the machinery scan — prose containing
     // a closed valid token still passes.
     expect(
-      citationAllowlistLint("life [[cite:api570_7_2]] and nothing else", reading.citations),
+      citationAllowlistLint("life [[cite:api570_7_2]] and nothing else", ctx.allowedCitationIds),
     ).toBe(true);
   });
 });
