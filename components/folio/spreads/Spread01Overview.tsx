@@ -9,6 +9,66 @@ import { ASSESSMENT_SCOPE_COPY, FROZEN_FULL_BENCHMARK_COPY } from "@/lib/report/
 
 type MatrixGroupMode = "all" | "disposition" | "tank" | "flags";
 
+const MATRIX_PAGE_SIZE = 40;
+
+function UnitMatrixTable({ entries }: { entries: UnitMatrixEntry[] }) {
+  const [page, setPage] = useState(0);
+  const lastPage = Math.max(0, Math.ceil(entries.length / MATRIX_PAGE_SIZE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const start = currentPage * MATRIX_PAGE_SIZE;
+  const end = Math.min(entries.length, start + MATRIX_PAGE_SIZE);
+
+  return (
+    <>
+      <table className="data-table" aria-label="CML matrix data">
+        <thead>
+          <tr>
+            <th scope="col">CML ID</th>
+            <th scope="col">Component</th>
+            <th scope="col" className="is-num">Hist. Min (mm)</th>
+            <th scope="col" className="is-num">t-req (mm)</th>
+            <th scope="col" className="is-num">CR gov. (mm/yr)</th>
+            <th scope="col">Disposition</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.slice(start, end).map((item) => (
+            <tr key={item.cmlId}>
+              <td className="font-mono break-words">{item.cmlId}</td>
+              <td>{item.tank}</td>
+              <td className="is-num">{formatFixed(item.historicalMinimumMm, 2)}</td>
+              <td className="is-num">{formatFixed(item.tRequiredMm, 2)}</td>
+              <td className="is-num">{formatFixed(item.governingRateMmYr, 3)}</td>
+              <td>{verdictLabel(item.disposition)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span role="status" className="mono-meta">
+          Showing {entries.length ? start + 1 : 0}–{end} of {entries.length} CMLs
+        </span>
+        <button
+          type="button"
+          className="fig-table-btn disabled:opacity-50"
+          disabled={currentPage === 0}
+          onClick={() => setPage(currentPage - 1)}
+        >
+          Previous CML page
+        </button>
+        <button
+          type="button"
+          className="fig-table-btn disabled:opacity-50"
+          disabled={currentPage >= lastPage}
+          onClick={() => setPage(currentPage + 1)}
+        >
+          Next CML page
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function Spread01Overview({
   metrics,
   entries,
@@ -220,30 +280,7 @@ export function Spread01Overview({
               title="CML disposition unit matrix (historical minimum per location)"
               sourceNote="Grouped by API 570 / ASME B31.3 disposition with active quality-flag escalation."
             >
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">CML ID</th>
-                    <th scope="col">Component</th>
-                    <th scope="col" className="is-num">Hist. Min (mm)</th>
-                    <th scope="col" className="is-num">t-req (mm)</th>
-                    <th scope="col" className="is-num">CR gov. (mm/yr)</th>
-                    <th scope="col">Disposition</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.slice(0, 40).map((item) => (
-                    <tr key={item.cmlId}>
-                      <td className="font-mono break-words">{item.cmlId}</td>
-                      <td>{item.tank}</td>
-                      <td className="is-num">{formatFixed(item.historicalMinimumMm, 2)}</td>
-                      <td className="is-num">{formatFixed(item.tRequiredMm, 2)}</td>
-                      <td className="is-num">{formatFixed(item.governingRateMmYr, 3)}</td>
-                      <td>{verdictLabel(item.disposition)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <UnitMatrixTable entries={entries} />
             </FolioFigureCaption>
           </div>
 
