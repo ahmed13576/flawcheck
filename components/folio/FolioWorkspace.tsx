@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -286,6 +287,28 @@ export function FolioWorkspace() {
     }
   };
 
+  // Scroll updates the header. Keep expensive stage renders tied to their own inputs.
+  const evaluatedAt = state.ui.evaluatedAt;
+  const stageContent = useMemo(() => (
+      <main id="main-content">
+        {currentStage === 1 && <StageIngest />}
+        {currentStage === 2 && <StageReview />}
+        {currentStage === 3 && (
+          <StageResultsFolio
+            onOpenReport={() => setReportFor(evaluatedAt)}
+          />
+        )}
+        {currentStage === 4 && (
+          <StageReport
+            onBackToResults={() => {
+              setReportFor(null);
+              dispatch({ type: "set-screen", screen: 3 });
+            }}
+          />
+        )}
+      </main>
+  ), [currentStage, dispatch, evaluatedAt]);
+
   return (
     <div className="folio-root" data-theme={theme} data-stage={currentStage}>
       <a href="#main-content" className="skip-link print:hidden">
@@ -307,23 +330,7 @@ export function FolioWorkspace() {
 
       <GridOverlay active={showGrid} />
 
-      <main id="main-content">
-        {currentStage === 1 && <StageIngest />}
-        {currentStage === 2 && <StageReview />}
-        {currentStage === 3 && (
-          <StageResultsFolio
-            onOpenReport={() => setReportFor(state.ui.evaluatedAt)}
-          />
-        )}
-        {currentStage === 4 && (
-          <StageReport
-            onBackToResults={() => {
-              setReportFor(null);
-              dispatch({ type: "set-screen", screen: 3 });
-            }}
-          />
-        )}
-      </main>
+      {stageContent}
 
       <FolioColophon />
 
