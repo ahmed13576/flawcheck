@@ -1,5 +1,4 @@
-import { buildCmlSummaries } from "@/lib/calc/cml-summary";
-import { cmlSummariesToCanonicalCsv, sha256HexFromCanonicalCsv } from "@/lib/report/canonical-csv";
+import { sha256HexFromCanonicalCsv, snapshotToCanonicalCsv } from "@/lib/report/canonical-csv";
 import { ReportSnapshotSchema } from "@/lib/report/snapshot-schema";
 import { checkRateLimit, clientIp, rateLimitedResponse } from "@/lib/api/rate-limit";
 import {
@@ -31,7 +30,7 @@ export async function POST(req: Request) {
     const path = first?.path?.length ? first.path.join(".") : "(root)";
     return errorJson(`invalid report payload: ${path}: ${first?.message ?? "unknown issue"}`, 400);
   }
-  const csv = cmlSummariesToCanonicalCsv(buildCmlSummaries(parsed.data.readings, parsed.data.metadata.gaugeUncertainty));
+  const csv = snapshotToCanonicalCsv(parsed.data);
   const seal = sha256HexFromCanonicalCsv(csv);
   return new Response(csv, {
     status: 200,

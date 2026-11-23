@@ -21,7 +21,7 @@
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import type { ReportSnapshot, ReportSignOff } from "@/lib/report/session-snapshot";
 import type { ReportAudit } from "@/lib/report/audit";
-import type { ComponentMetadata, ReadingResult } from "@/lib/ingest/session";
+import type { ReadingResult } from "@/lib/ingest/session";
 import type { CmlHeatmapItem } from "@/lib/analytics/geometry";
 import {
   buildCodeBreakdown,
@@ -44,6 +44,8 @@ import { buildLimitingSeries } from "@/lib/analytics/adapters";
 import { PdfFanPlot } from "@/components/report/pdf-fan-plot";
 import { PdfHeatmap } from "@/components/report/pdf-heatmap";
 import { buildCmlSummaries, topCriticalCmls, type CmlSummaryRow } from "@/lib/calc/cml-summary";
+import { toMm } from "@/lib/calc/units";
+import { roundTo } from "@/lib/calc/round";
 
 const styles = StyleSheet.create({
   page: { fontFamily: "Helvetica", fontSize: 7, color: "#111111", padding: 16, paddingBottom: 22 },
@@ -149,7 +151,7 @@ function telemetryLine(step: ReportAudit["steps"][number]): string {
  * Each governing rule is stated ONCE, with its clause reference composed by
  * citationRef() from citations.json — cite-don't-quote: no clause strings are
  * typed here, and every numeric boundary derives from the evaluation's own
- * metadata (tStructural + gaugeUncertainty — never a demo literal) or from
+ * computed required thickness and canonical gauge uncertainty or from
  * the criteria accessors (lib/calc/criteria reads ut-criteria.json). Pure
  * and deterministic: identical metadata yields identical lines. Exported for
  * the node test-suite, like getTop10Worst/toHeatmapItems.
@@ -163,11 +165,16 @@ export interface ClauseReferenceLine {
   citation: string;
 }
 
-export function buildClauseReferenceLines(metadata: ComponentMetadata): ClauseReferenceLine[] {
-  // The same derivation the page-1 boundary line uses: this evaluation's own
-  // governing benchmark and gauge uncertainty.
-  const tReq = metadata.tStructural;
-  const upper = tReq + metadata.gaugeUncertainty;
+function describeVerdictBands(requiredMm: number | null, gaugeMm: number): string {
+  if (requiredMm === null) return "Use each reading’s listed required thickness and the evaluation’s gauge uncertainty to apply the verdict bands.";
+  const canonicalRequired = roundTo(requiredMm, 6);
+  const formatBoundary = (value: number) => value.toFixed(6).replace(/(\.\d{2}\d*?)0+$/, "$1");
+  const required = formatBoundary(canonicalRequired);
+  const upper = formatBoundary(roundTo(canonicalRequired + gaugeMm, 6));
+  return `FAIL below ${required} mm; RE-CHECK ${required} through ${upper} mm inclusive; ACCEPT only above ${upper} mm with no active anomaly. An active anomaly moves an otherwise acceptable reading to RE-CHECK.`;
+}
+
+export function buildClauseReferenceLines(requiredMm: number | null, gaugeMm: number): ClauseReferenceLine[] {
   return [
     {
       rule: "Required thickness",
@@ -176,7 +183,7 @@ export function buildClauseReferenceLines(metadata: ComponentMetadata): ClauseRe
     },
     {
       rule: "Verdict bands",
-      text: `FAIL below ${tReq.toFixed(2)} mm; RE-CHECK ${tReq.toFixed(2)} through ${upper.toFixed(2)} mm inclusive or any active quality anomaly; ACCEPT only above ${upper.toFixed(2)} mm with no active anomaly.`,
+      text: describeVerdictBands(requiredMm, gaugeMm),
       citation: citationRef("api570_7_6"),
     },
     {
@@ -200,28 +207,26 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
     snapshot.units.metadata,
   );
 
-  const cmlRows = buildCmlSummaries(snapshot.readings, snapshot.metadata.gaugeUncertainty);
+  const metadataUnit = snapshot.units.metadata;
+  const gauge = toMm(snapshot.metadata.gaugeUncertainty, metadataUnit);
+  const cmlRows = buildCmlSummaries(snapshot.readings, gauge);
   const top10 = topCriticalCmls(cmlRows, 10);
   const cml = cmlCounts(cmlRows);
   const breakdown = buildCodeBreakdown(snapshot.summary, snapshot.readings);
   const seal = sealText(audit);
   const ptmtRejects = snapshot.indications.filter((i) => i.verdict === "reject");
 
-  // Thresholds derived from this evaluation's metadata (not demo literals), so a
-  // different component or gauge uncertainty prints its own correct bands.
-  const tReq = snapshot.metadata.tStructural;
-  const gauge = snapshot.metadata.gaugeUncertainty;
-  const upper = tReq + gauge;
-  const boundaryLine =
-    `Governing required benchmark: FAIL below ${tReq.toFixed(2)} mm; ` +
-    `RE-CHECK ${tReq.toFixed(2)} through ${upper.toFixed(2)} mm inclusive or active anomaly; ` +
-    `ACCEPT only above ${upper.toFixed(2)} mm with no active anomaly.`;
+  const firstRequiredMm = snapshot.readings[0]?.tRequiredMm;
+  const requiredMm = firstRequiredMm !== undefined && snapshot.readings.every((reading) => reading.tRequiredMm === firstRequiredMm)
+    ? firstRequiredMm
+    : null;
+  const boundaryLine = describeVerdictBands(requiredMm, gauge);
 
   // Analytics: heatmap grid (historical-minimum governed) and the limiting-CML
   // fan (Phase 9). Five CMLs share ONE thickness axis and ONE date axis; the
   // fan mounts only when at least one limiting CML has a positive validated
   // governing rate — the same guard the single-series trend curve used.
-  const heatmapItems = toHeatmapItems(snapshot.readings);
+  const heatmapItems = toHeatmapItems(snapshot.readings, gauge);
   const rawMaxRates = new Map<string, number>();
   for (const reading of snapshot.readings) {
     const id = reading.cml ?? reading.location;
@@ -232,7 +237,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
   const fanSeries = buildLimitingSeries(snapshot.readings, 5);
   const fanGeometry =
     fanSeries.some((s) => s.points.length >= 2 && (s.governingRateMmYr ?? 0) > 0)
-      ? calcFanPlotGeometry(fanSeries, 700, 185, snapshot.metadata.gaugeUncertainty)
+      ? calcFanPlotGeometry(fanSeries, 700, 185, gauge)
       : null;
 
   // Widths sum to 100%. RL needs 11%: at 7% both "N/A — No Measurable Loss" and
@@ -279,11 +284,11 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
         <View style={styles.grid}>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>OD</Text>
-            <Text style={styles.gridValue}>{formatFixed(snapshot.metadata.od, 1)} mm</Text>
+            <Text style={styles.gridValue}>{formatFixed(toMm(snapshot.metadata.od, metadataUnit), 1)} mm</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>t-nom</Text>
-            <Text style={styles.gridValue}>{formatFixed(snapshot.metadata.tNominal, 2)} mm</Text>
+            <Text style={styles.gridValue}>{formatFixed(toMm(snapshot.metadata.tNominal, metadataUnit), 2)} mm</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>Design code</Text>
@@ -295,7 +300,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>FCA</Text>
-            <Text style={styles.gridValue}>{formatFixed(snapshot.metadata.fca, 1)} mm</Text>
+            <Text style={styles.gridValue}>{formatFixed(toMm(snapshot.metadata.fca, metadataUnit), 1)} mm</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>Evaluation date</Text>
@@ -437,7 +442,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
             its numeric boundaries derived from this evaluation's metadata and
             the criteria accessors — never demo literals. */}
         <Text style={styles.section}>Clause and threshold reference</Text>
-        {buildClauseReferenceLines(snapshot.metadata).map((line) => (
+        {buildClauseReferenceLines(requiredMm, gauge).map((line) => (
           <Text key={line.rule} style={styles.small}>
             {`${line.rule}: ${line.text} (${line.citation})`}
           </Text>
@@ -512,8 +517,8 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
   );
 }
 
-export function toHeatmapItems(readings: ReadingResult[]): CmlHeatmapItem[] {
-  return buildCmlSummaries(readings).map((row, i) => ({
+export function toHeatmapItems(readings: ReadingResult[], gaugeUncertaintyMm?: number): CmlHeatmapItem[] {
+  return buildCmlSummaries(readings, gaugeUncertaintyMm).map((row, i) => ({
     cmlId: row.cmlId,
     x: (i % 10) + 1,
     y: Math.floor(i / 10) + 1,

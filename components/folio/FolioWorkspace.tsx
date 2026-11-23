@@ -217,7 +217,8 @@ export function FolioWorkspace() {
       setScrollProgress(Math.max(0, Math.min(1, window.scrollY / maxScroll)));
 
       if (currentStage === 3) {
-        const markerY = window.innerHeight * 0.35;
+        const headerBottom = document.querySelector(".folio-root .band")?.getBoundingClientRect().bottom ?? 0;
+        const markerY = Math.max(headerBottom + 1, window.innerHeight * 0.35);
         let currentIdx = 0;
         for (let i = 0; i < 10; i++) {
           const el = document.getElementById(

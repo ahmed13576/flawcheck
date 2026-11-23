@@ -11,8 +11,7 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import { buildPdfDocument } from "@/components/report/pdf-document";
 import { ReportPdfRequestSchema } from "@/lib/report/snapshot-schema";
-import { buildCmlSummaries } from "@/lib/calc/cml-summary";
-import { cmlSummariesToCanonicalCsv, sha256HexFromCanonicalCsv } from "@/lib/report/canonical-csv";
+import { sha256HexFromCanonicalCsv, snapshotToCanonicalCsv } from "@/lib/report/canonical-csv";
 
 import { checkRateLimit, clientIp, rateLimitedResponse } from "@/lib/api/rate-limit";
 import {
@@ -62,7 +61,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const canonicalCsv = cmlSummariesToCanonicalCsv(buildCmlSummaries(snapshot.readings, snapshot.metadata.gaugeUncertainty));
+    const canonicalCsv = snapshotToCanonicalCsv(snapshot);
     const serverSeal = sha256HexFromCanonicalCsv(canonicalCsv);
     const sealedAudit = { ...(audit ?? { evaluatedAt: snapshot.evaluatedAt, steps: [
       { step: "extraction" as const, model: null, promptTokens: null, completionTokens: null, latencyMs: null },

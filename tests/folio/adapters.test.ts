@@ -59,6 +59,21 @@ describe("Folio adapters — engine parity", () => {
     expect(entries.every((entry) => Number.isFinite(entry.tRequiredMm))).toBe(true);
   });
 
+  it("keeps every full-benchmark point reachable despite repeated tank grid positions", () => {
+    const full = wizardReducer(createInitialState(), { type: "load-demo-full" });
+    const { results } = wizardReducer(full, { type: "run-evaluation" });
+    const matrix = buildHeatmapMatrix(results!.readings);
+    const visible = matrix.rows.flatMap(({ cells }) => cells.flatMap((cell) => cell ? [cell.cmlId] : []));
+    expect(visible).toHaveLength(480);
+    expect(new Set(visible)).toEqual(new Set(matrix.items.map((item) => item.cmlId)));
+  });
+
+  it("renders no validated governing rate as unavailable in the unit matrix", () => {
+    const { results } = evaluatedDemo();
+    const reading = { ...results.readings[0], crGoverningMmYr: 0, crStMmYr: null, crLtMmYr: null };
+    expect(buildUnitMatrixEntries([reading], 0.1)[0].governingRateMmYr).toBeNull();
+  });
+
   it("supporting chart datasets stay internally consistent", () => {
     const { session, results } = evaluatedDemo();
     const waffle = buildWaffleAndFlags(

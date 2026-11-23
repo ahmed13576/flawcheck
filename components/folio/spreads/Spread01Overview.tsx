@@ -144,6 +144,7 @@ export function Spread01Overview({
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label={groupLabel}>
                     {items.map((item) => {
                       const selected = selectedCmlId === item.cmlId;
+                      const rate = item.governingRateMmYr === null ? "unavailable" : `${formatFixed(item.governingRateMmYr, 3)} mm/yr`;
                       return (
                         <button
                           key={item.cmlId}
@@ -162,7 +163,7 @@ export function Spread01Overview({
                               {
                                 category: `${item.tank} · ${verdictLabel(item.disposition)}`,
                                 value: `${item.cmlId} (${formatFixed(item.historicalMinimumMm, 2)} mm)`,
-                                subtitle: `t-req ${formatFixed(item.tRequiredMm, 2)} mm · CR ${formatFixed(item.governingRateMmYr, 3)} mm/yr`,
+                                subtitle: `t-req ${formatFixed(item.tRequiredMm, 2)} mm · CR ${rate}`,
                               },
                               e.clientX,
                               e.clientY,
@@ -176,7 +177,7 @@ export function Spread01Overview({
                               {
                                 category: `${item.tank} · ${verdictLabel(item.disposition)}`,
                                 value: `${item.cmlId} (${formatFixed(item.historicalMinimumMm, 2)} mm)`,
-                                subtitle: `t-req ${formatFixed(item.tRequiredMm, 2)} mm · CR ${formatFixed(item.governingRateMmYr, 3)} mm/yr`,
+                                subtitle: `t-req ${formatFixed(item.tRequiredMm, 2)} mm · CR ${rate}`,
                               },
                               rect.left,
                               rect.bottom,

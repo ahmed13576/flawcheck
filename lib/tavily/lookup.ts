@@ -4,6 +4,8 @@
  * on timeout, failure, or absent TAVILY_API_KEY — never blocks acceptance.
  * Results link OUT to sources; code text is never re-served (cite-don't-quote).
  */
+import { isPlaceholderEnv } from "@/lib/reasoning/schemas";
+
 const TAVILY_BASE = "https://api.tavily.com";
 
 export interface TavilyResult {
@@ -22,12 +24,11 @@ export async function tavilyCodeEditionLookup(
   designCode: string,
   evaluatedAt: string,
 ): Promise<TavilyLookupResult> {
+  const key = process.env.TAVILY_API_KEY;
+  if (!key || isPlaceholderEnv(key)) return { results: null, cached: false };
   if (cache.has(evaluatedAt)) {
     return { results: cache.get(evaluatedAt)!.results, cached: true };
   }
-  const key = process.env.TAVILY_API_KEY;
-  if (!key) return { results: null, cached: false };
-
   const query = `${designCode} latest edition errata thickness evaluation requirements`;
   try {
     const controller = new AbortController();

@@ -32,13 +32,36 @@ function citationForMethod(method: PtmIndication["method"]): string {
   return method === "MT" ? "asme_b31_3_344_3_2" : "asme_b31_3_344_4_2";
 }
 
+function isRelevant(indication: PtmIndication): boolean {
+  return Math.max(indication.lengthMm, indication.widthMm) > criteria.ptmt.relevance_threshold_mm;
+}
+
+function isLinear(indication: PtmIndication): boolean {
+  return indication.lengthMm > 3 * indication.widthMm;
+}
+
+export function requiresIndicationSpacing(indication: PtmIndication): boolean {
+  return isRelevant(indication) && !isLinear(indication) &&
+    indication.count >= criteria.ptmt.limits.aligned_rounded_cluster.count_threshold;
+}
+
+export function indicationProblem(indication: PtmIndication): string | null {
+  if (![indication.lengthMm, indication.widthMm].every((dimension) => Number.isFinite(dimension) && dimension > 0)) {
+    return "Enter a positive length and width or remove this indication.";
+  }
+  if (!Number.isInteger(indication.count) || indication.count < 1) return "Enter a positive whole-number count.";
+  if (requiresIndicationSpacing(indication) && (indication.edgeSeparationMm === null || !Number.isFinite(indication.edgeSeparationMm) || indication.edgeSeparationMm < 0)) {
+    return "Enter edge separation to check this rounded group against the cluster rule.";
+  }
+  return null;
+}
+
 export function evaluateIndication(ind: PtmIndication): IndicationResult {
   const c = criteria.ptmt;
   const citationId = citationForMethod(ind.method);
   const maxDim = Math.max(ind.lengthMm, ind.widthMm);
 
-  const relevant = maxDim > c.relevance_threshold_mm; // strict > (P4 boundary)
-  if (!relevant) {
+  if (!isRelevant(ind)) {
     if (ind.crackSuspect) {
       return {
         verdict: "re_check",
@@ -55,8 +78,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
     };
   }
 
-  const linear = ind.lengthMm > 3 * ind.widthMm; // strict > (P7a boundary)
-  if (linear) {
+  if (isLinear(ind)) {
     return {
       verdict: "reject",
       detail:

@@ -46,6 +46,7 @@ import {
   type Unit,
 } from "@/lib/ingest/session";
 import { evaluate, toMm, type EvaluateOptions } from "@/lib/calc";
+import { indicationProblem } from "@/lib/calc/ptmt";
 import { createDemoSession, DEMO_METADATA, unchangedDemoScope } from "@/lib/demo/demo-scenario";
 import { tracerSampleCsv } from "@/lib/demo/fixtures/tracer-sample";
 
@@ -307,6 +308,7 @@ export function validateSession(session: EvaluationSession, draft?: MetadataDraf
   const basic = rowIssues(session.rows, session.mapping, {
     odMm: od > 0 ? od : 0,
     csvThicknessUnit: session.units.csvThickness,
+    warnOnDuplicateIds: false,
   });
   const metadata = effectiveDraft ? metadataFromDraft(effectiveDraft) : session.metadata;
   const frozenFull = metadata !== null && unchangedDemoScope({ ...session, metadata }) === "full";
@@ -326,7 +328,7 @@ export function validateSession(session: EvaluationSession, draft?: MetadataDraf
       severity: "error",
       message: `Column “${header}” appears more than once. Give each source column a unique name and upload the corrected CSV.`,
     })),
-    ...basic.filter(issue => !issue.message.includes("duplicate reading ID")),
+    ...basic,
     ...ambiguityIssues(session.rows, session.mapping, session.units.csvThickness, { frozenSameDayWarning: frozenFull }),
   ];
 }
@@ -453,6 +455,7 @@ export interface Blockers {
   rowWarnings: number;
   unmappedRequired: TargetField[];
   metadataProblems: MetadataProblem[];
+  ptmtProblems: number;
   unitsUndeclared: boolean;
 }
 
@@ -462,12 +465,13 @@ export function blockingChecks(state: WizardState): Blockers {
   const rowWarnings = currentIssues.filter((i) => i.severity === "warning").length;
   const unmappedRequired = REQUIRED_FIELDS.filter((f) => !state.mapping[f]);
   const metadata = metadataProblems(state.ui.metadataDraft);
+  const ptmtProblems = state.ptmt.indications.filter(indicationProblem).length;
   // UI-12: the session types declare units non-null; a null here means an
   // undeclared input reached the store. The gate refuses before evaluation.
   const unitsView = state.units as { csvThickness: Unit | null; metadata: Unit | null };
   const unitsUndeclared =
     unitsView.csvThickness == null || unitsView.metadata == null;
-  return { rowErrors, rowWarnings, unmappedRequired, metadataProblems: metadata, unitsUndeclared };
+  return { rowErrors, rowWarnings, unmappedRequired, metadataProblems: metadata, ptmtProblems, unitsUndeclared };
 }
 
 export function hasBlockers(blockers: Blockers): boolean {
@@ -475,6 +479,7 @@ export function hasBlockers(blockers: Blockers): boolean {
     blockers.rowErrors > 0 ||
     blockers.unmappedRequired.length > 0 ||
     blockers.metadataProblems.length > 0 ||
+    blockers.ptmtProblems > 0 ||
     blockers.unitsUndeclared
   );
 }
@@ -723,14 +728,10 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     }
 
     case "set-screen":
-      // Forward navigation happens only through parse/run-evaluation success;
-      // set-screen serves back-links (2->1, 3->2), the lost-state redirect,
-      // and re-advancing from Screen 1 to Screen 2 when rows are already loaded (CR-04).
       if (action.screen > state.ui.screen) {
-        if (state.ui.screen === 1 && action.screen === 2 && state.csv.rowCount > 0) {
-          return { ...state, ui: { ...state.ui, screen: 2 } };
-        }
-        return state;
+        const canReview = action.screen === 2 && state.csv.rowCount > 0;
+        const canReopenResults = action.screen === 3 && state.results !== null;
+        if (!canReview && !canReopenResults) return state;
       }
       return { ...state, ui: { ...state.ui, screen: action.screen } };
 
@@ -875,13 +876,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
         const inputs = groupByCml(state.rows, state.mapping, {
           csvThicknessUnit: state.units.csvThickness,
         });
-        const options: EvaluateOptions = {
-          // Incomplete indication rows (dimension still 0) are not indications
-          // yet — only fully entered ones triage.
-          ptmtIndications: state.ptmt.indications.filter(
-            (ind) => ind.lengthMm > 0 && ind.widthMm > 0,
-          ),
-        };
+        const options: EvaluateOptions = { ptmtIndications: state.ptmt.indications };
         const results: EvaluationResults = evaluateFn(inputs, metadata, state.units, options);
         return {
           ...state,

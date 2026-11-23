@@ -1,5 +1,6 @@
 import { buildCmlSummaries, topCriticalCmls, type CmlSummaryRow } from "@/lib/calc/cml-summary";
 import { roundTo } from "@/lib/calc/round";
+import { toMm, type Unit } from "@/lib/calc/units";
 import {
   buildGoverningTrendPoints,
   buildLatestPerCml,
@@ -45,8 +46,9 @@ export function extractTankName(location: string, cmlId: string): string {
 export function buildHeroMetrics(
   results: EvaluationResults,
   metadata: ComponentMetadata,
+  metadataUnit: Unit = "mm",
 ): FolioHeroMetrics {
-  const summaries = buildCmlSummaries(results.readings, metadata.gaugeUncertainty);
+  const summaries = buildCmlSummaries(results.readings, toMm(metadata.gaugeUncertainty, metadataUnit));
   const total = results.summary.total;
   const acceptCount = results.summary.accept;
   const compliancePct = total > 0 ? roundTo((acceptCount / total) * 100, 1) : 0;
@@ -100,7 +102,7 @@ export interface UnitMatrixEntry {
   historicalMinimumMm: number;
   latestMm: number;
   tRequiredMm: number;
-  governingRateMmYr: number;
+  governingRateMmYr: number | null;
   remainingLifeYears: number | null;
   flags: ReadingFlag[];
   hasFlags: boolean;
@@ -125,7 +127,7 @@ export function buildUnitMatrixEntries(
     historicalMinimumMm: s.historicalMinimumMm,
     latestMm: s.latestMm,
     tRequiredMm: s.tRequiredMm,
-    governingRateMmYr: s.governingRateMmYr,
+    governingRateMmYr: governingRateForDisplay(s.governingRateMmYr),
     remainingLifeYears: s.remainingLifeYears,
     flags: s.flags,
     hasFlags: s.flags.length > 0,
@@ -408,8 +410,8 @@ export interface HeatmapMatrixData {
   items: HeatmapMatrixCell[];
 }
 
-export function buildHeatmapMatrix(readings: ReadingResult[]): HeatmapMatrixData {
-  const items = buildLatestPerCml(readings).map((item) => ({
+export function buildHeatmapMatrix(readings: ReadingResult[], gaugeUncertaintyMm?: number): HeatmapMatrixData {
+  const items = buildLatestPerCml(readings, gaugeUncertaintyMm).map((item) => ({
     ...item,
     marginMm: roundTo(item.tActualMm - item.tRequiredMm, 2),
     marginPct:
@@ -425,8 +427,10 @@ export function buildHeatmapMatrix(readings: ReadingResult[]): HeatmapMatrixData
   const uniqueY = [...new Set(items.map((i) => i.y))].sort((a, b) => a - b);
   const uniqueX = [...new Set(items.map((i) => i.x))].sort((a, b) => a - b);
 
-  // Use A/B/C/D when y matches 1..4 on WBT-S6 grid, else Row 1..N
-  const isLetterGrid = items.some((i) => /^([A-D])\d{1,2}$/.test(i.cmlId.split("/").pop()?.trim() ?? ""));
+  const isLetterGrid = items.every(({ cmlId, x, y }) => {
+    const suffix = /^([A-D])(\d{1,2})$/.exec(cmlId.split("/").pop()?.trim() ?? "");
+    return suffix !== null && suffix[1] === "ABCD"[y - 1] && Number(suffix[2]) === x;
+  });
   const lookup = new Map<string, HeatmapMatrixCell>();
   for (const item of items) {
     lookup.set(`${item.y}:${item.x}`, item);

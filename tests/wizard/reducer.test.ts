@@ -330,14 +330,16 @@ describe("wizard reducer — replace-confirm flow (UI-03)", () => {
 });
 
 describe("wizard reducer — navigation", () => {
-  it("set-screen allows back-navigation only", () => {
+  it("reopens current results without reevaluation and blocks reopening after an edit", () => {
     const back = wizardReducer(evaluated, { type: "set-screen", screen: 2 });
     expect(back.ui.screen).toBe(2);
     const backAgain = wizardReducer(back, { type: "set-screen", screen: 1 });
     expect(backAgain.ui.screen).toBe(1);
-    // forward via set-screen is refused (CTAs own forward navigation)
     const forward = wizardReducer(back, { type: "set-screen", screen: 3 });
-    expect(forward.ui.screen).toBe(2);
+    expect(forward.ui.screen).toBe(3);
+    expect(forward.results).toBe(evaluated.results);
+    const edited = wizardReducer(back, { type: "set-metadata-field", field: "od", value: "120" });
+    expect(wizardReducer(edited, { type: "set-screen", screen: 3 }).ui.screen).toBe(2);
   });
 
   it("reset returns a fresh initial state", () => {
@@ -683,15 +685,33 @@ describe("wizard reducer — PT/MT indications round-trip (ING-04)", () => {
     expect(state.ptmt.indications).toHaveLength(50);
   });
 
-  it("incomplete indication rows (dimension 0) are not triaged", () => {
-    // the demo carries 2 complete sample indications; a just-added empty row
-    // (dimension still 0) must not reach the triage
+  it("blocks incomplete added rows and checks a rounded cluster once spacing is supplied", () => {
     const demo = wizardReducer(createInitialState(), { type: "load-demo" });
     expect(demo.ptmt.indications).toHaveLength(2);
     const withRow = wizardReducer(demo, { type: "add-indication" });
-    const result = wizardReducer(withRow, { type: "run-evaluation" });
-    expect(result.results!.indications).toHaveLength(2);
+    expect(blockingChecks(withRow).ptmtProblems).toBe(1);
+    expect(wizardReducer(withRow, { type: "run-evaluation" }).results).toBeNull();
+    const id = withRow.ptmt.indications.at(-1)!.id;
+    const missingSpacing = wizardReducer(withRow, {
+      type: "update-indication", id, patch: { lengthMm: 3, widthMm: 2, count: 4 },
+    });
+    expect(blockingChecks(missingSpacing).ptmtProblems).toBe(1);
+    expect(wizardReducer(missingSpacing, { type: "run-evaluation" }).results).toBeNull();
+    const complete = wizardReducer(missingSpacing, { type: "update-indication", id, patch: { edgeSeparationMm: 0 } });
+    const result = wizardReducer(complete, { type: "run-evaluation" });
+    expect(result.results?.indications.at(-1)?.verdict).toBe("reject");
+    const cleared = wizardReducer(result, { type: "update-indication", id, patch: { edgeSeparationMm: null } });
+    expect(blockingChecks(cleared).ptmtProblems).toBe(1);
+    expect(wizardReducer(cleared, { type: "run-evaluation" }).results).toBeNull();
   });
+});
+
+it("preserves numeric validation errors even when edited cell text mentions duplicate reading IDs", () => {
+  const edited = wizardReducer(loaded, {
+    type: "set-row-cell", row: loaded.rows[0].row, header: loaded.mapping.measuredThickness!, value: "duplicate reading ID noted",
+  });
+  expect(blockingChecks(edited).rowErrors).toBeGreaterThan(0);
+  expect(wizardReducer(edited, { type: "run-evaluation" }).results).toBeNull();
 });
 
 describe("wizard reducer — run-evaluation (UI-23)", () => {

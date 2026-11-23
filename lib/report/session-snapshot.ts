@@ -132,12 +132,18 @@ export function buildReportSnapshot(
   };
 }
 
-export function writeReportSnapshot(snapshot: ReportSnapshot): void {
-  if (typeof sessionStorage === "undefined") return; // SSR/node safety: no-op
+let unsavedSnapshot: ReportSnapshot | null = null;
+
+export function writeReportSnapshot(snapshot: ReportSnapshot): boolean {
+  if (typeof window === "undefined" && typeof sessionStorage === "undefined") return false;
   try {
     sessionStorage.setItem(REPORT_SNAPSHOT_KEY, JSON.stringify(snapshot));
+    unsavedSnapshot = null;
+    return true;
   } catch {
-    // Storage full/unavailable: session-only convenience, never a failure.
+    // Keep the latest report and its sign-off available inside the open app.
+    unsavedSnapshot = snapshot;
+    return false;
   }
 }
 
@@ -147,8 +153,9 @@ export function buildCurrentReportSnapshot(session: EvaluationSession, evaluated
 }
 
 export function readReportSnapshot(): ReportSnapshot | null {
-  if (typeof sessionStorage === "undefined") return null; // SSR/node safety
+  if (unsavedSnapshot) return unsavedSnapshot;
   try {
+    if (typeof sessionStorage === "undefined") return null;
     const raw = sessionStorage.getItem(REPORT_SNAPSHOT_KEY);
     if (raw === null) return null;
     return parseSnapshot(JSON.parse(raw));
@@ -164,6 +171,10 @@ export function matchesReportEvaluation(saved: ReportSnapshot | null, current: R
   return JSON.stringify({ ...saved, signOff: undefined }) === JSON.stringify({ ...current, signOff: undefined });
 }
 
-export function rememberReportSnapshot(current: ReportSnapshot): void {
-  if (!matchesReportEvaluation(readReportSnapshot(), current)) writeReportSnapshot(current);
+export function rememberReportSnapshot(current: ReportSnapshot): boolean {
+  const saved = readReportSnapshot();
+  if (saved && matchesReportEvaluation(saved, current)) {
+    return unsavedSnapshot === null || writeReportSnapshot(saved);
+  }
+  return writeReportSnapshot(current);
 }

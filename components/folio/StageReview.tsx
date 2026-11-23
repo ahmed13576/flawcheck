@@ -13,6 +13,7 @@ function blockerSummary(parts: {
   rowErrors: number;
   unmapped: number;
   metadataProblems: number;
+  ptmtProblems: number;
   unitsUndeclared: boolean;
 }): string {
   const segments: string[] = [];
@@ -30,6 +31,7 @@ function blockerSummary(parts: {
   if (parts.unitsUndeclared) {
     segments.push("units not declared");
   }
+  if (parts.ptmtProblems > 0) segments.push(`${parts.ptmtProblems} incomplete PT/MT indications`);
   return segments.length > 0 ? segments.join(" · ") : "All checks passed";
 }
 
@@ -41,6 +43,7 @@ export function StageReview() {
     blockers.rowErrors +
     blockers.unmappedRequired.length +
     blockers.metadataProblems.length +
+    blockers.ptmtProblems +
     (blockers.unitsUndeclared ? 1 : 0);
 
   const handleMap = useCallback(
@@ -169,6 +172,7 @@ export function StageReview() {
                 rowErrors: blockers.rowErrors,
                 unmapped: blockers.unmappedRequired.length,
                 metadataProblems: blockers.metadataProblems.length,
+                ptmtProblems: blockers.ptmtProblems,
                 unitsUndeclared: blockers.unitsUndeclared,
               })}
             </p>

@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import type { CmlSummaryRow } from "@/lib/calc/cml-summary";
+import { buildCmlSummaries, type CmlSummaryRow } from "@/lib/calc/cml-summary";
+import { toMm } from "@/lib/calc/units";
+import type { ReportSnapshot } from "@/lib/report/session-snapshot";
 
 export const CANONICAL_CSV_TRAILING_NEWLINE = true;
 
@@ -21,6 +23,11 @@ export function cmlSummariesToCanonicalCsv(rows: CmlSummaryRow[]): string {
     ].map(csvEscape).join(","));
   }
   return `${lines.join("\n")}\n`;
+}
+
+export function snapshotToCanonicalCsv(snapshot: ReportSnapshot): string {
+  const gaugeUncertaintyMm = toMm(snapshot.metadata.gaugeUncertainty, snapshot.units.metadata);
+  return cmlSummariesToCanonicalCsv(buildCmlSummaries(snapshot.readings, gaugeUncertaintyMm));
 }
 
 export function canonicalCsvBytes(csv: string): Uint8Array {

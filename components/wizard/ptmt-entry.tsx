@@ -13,6 +13,7 @@
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { parseNumericCell } from "@/lib/ingest/validate";
+import { indicationProblem, requiresIndicationSpacing } from "@/lib/calc/ptmt";
 import {
   MAX_NOTES_LENGTH,
   MAX_PTMT_INDICATIONS,
@@ -25,15 +26,20 @@ function PositiveNumberInput({
   label,
   value,
   onCommit,
+  allowZero = false,
+  required = true,
 }: {
   id: string;
   label: string;
-  value: number;
-  onCommit: (value: number) => void;
+  value: number | null;
+  onCommit: (value: number | null) => void;
+  allowZero?: boolean;
+  required?: boolean;
 }) {
-  const [raw, setRaw] = useState(String(value));
-  const parsed = parseNumericCell(raw.trim());
-  const invalid = parsed === null || parsed <= 0;
+  const [raw, setRaw] = useState(String(value ?? ""));
+  const isValid = (number: number | null): number is number =>
+    number !== null && Number.isFinite(number) && (allowZero ? number >= 0 : number > 0);
+  const invalid = !isValid(parseNumericCell(raw.trim())) && (required || raw.trim() !== "");
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-xs text-muted-foreground">
@@ -49,9 +55,9 @@ function PositiveNumberInput({
           const next = event.target.value;
           setRaw(next);
           const candidate = parseNumericCell(next.trim());
-          if (candidate !== null && candidate > 0) onCommit(candidate);
+          onCommit(isValid(candidate) ? candidate : null);
         }}
-        onBlur={() => setRaw(String(value))}
+        onBlur={() => { if (!invalid) setRaw(String(value ?? "")); }}
         className={`w-24 rounded-lg border bg-input px-2 py-1 text-sm font-mono tabular-nums whitespace-nowrap ${
           invalid ? "border-fail/50" : "border-border"
         }`}
@@ -70,6 +76,7 @@ function IndicationRow({
   onRemove: () => void;
 }) {
   const [description, setDescription] = useState(indication.description ?? "");
+  const problem = indicationProblem(indication);
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-3">
       <div className="flex flex-col gap-1">
@@ -110,29 +117,33 @@ function IndicationRow({
         id={`length-${indication.id}`}
         label="Length (mm)"
         value={indication.lengthMm}
-        onCommit={(lengthMm) => onUpdate({ lengthMm })}
+        onCommit={(lengthMm) => onUpdate({ lengthMm: lengthMm ?? 0 })}
       />
       <PositiveNumberInput
         id={`width-${indication.id}`}
         label="Width (mm)"
         value={indication.widthMm}
-        onCommit={(widthMm) => onUpdate({ widthMm })}
+        onCommit={(widthMm) => onUpdate({ widthMm: widthMm ?? 0 })}
       />
       <PositiveNumberInput
         id={`count-${indication.id}`}
         label="Count"
         value={indication.count}
-        onCommit={(count) => onUpdate({ count: Math.max(1, Math.round(count)) })}
+        onCommit={(count) => onUpdate({ count: count === null ? 0 : Math.max(1, Math.round(count)) })}
       />
 
       {indication.count >= 2 && (
         <PositiveNumberInput
           id={`edge-${indication.id}`}
           label="Edge separation (mm)"
-          value={indication.edgeSeparationMm ?? 0}
+          value={indication.edgeSeparationMm}
+          allowZero
+          required={requiresIndicationSpacing(indication)}
           onCommit={(edgeSeparationMm) => onUpdate({ edgeSeparationMm })}
         />
       )}
+
+      {problem && <p role="status" className="basis-full text-xs text-fail">{problem}</p>}
 
       <div className="flex min-w-40 flex-1 flex-col gap-1">
         <label htmlFor={`desc-${indication.id}`} className="text-xs text-muted-foreground">

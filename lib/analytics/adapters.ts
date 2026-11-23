@@ -99,11 +99,11 @@ export function buildLimitingSeries(readings: ReadingResult[], limit = 5): FanSe
  * Reduces readings to one item per CML identity (latest reading wins) and
  * assigns row-major grid coordinates — the heatmap's precomputed input.
  */
-export function buildLatestPerCml(readings: ReadingResult[]): CmlHeatmapItem[] {
-  const rows = buildCmlSummaries(readings);
+export function buildLatestPerCml(readings: ReadingResult[], gaugeUncertaintyMm?: number): CmlHeatmapItem[] {
+  const rows = buildCmlSummaries(readings, gaugeUncertaintyMm);
   // Preserve the WBT-S6 A-D by 1-10 orientation where present; fall back to
   // row-major order for other IDs. Historical minimum governs disposition.
-  return rows.map((row, i) => {
+  const items = rows.map((row, i) => {
     const tail = row.cmlId.split("/").pop()?.trim() ?? row.cmlId;
     const match = /^([A-D])(\d{1,2})$/.exec(tail);
     const x = match ? Number(match[2]) : (i % 10) + 1;
@@ -118,4 +118,9 @@ export function buildLatestPerCml(readings: ReadingResult[]): CmlHeatmapItem[] {
       crMmYr: governingRateForDisplay(row.governingRateMmYr),
     };
   });
+  const coordinates = new Set(items.map(({ x, y }) => `${x}:${y}`));
+  if (coordinates.size === items.length) return items;
+  // Repeated grid positions across components share a single overview. Give
+  // every point a distinct cell while retaining the natural CML order.
+  return items.map((item, i) => ({ ...item, x: (i % 10) + 1, y: Math.floor(i / 10) + 1 }));
 }

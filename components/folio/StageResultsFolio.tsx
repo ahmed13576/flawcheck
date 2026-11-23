@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { FileText, Search } from "lucide-react";
 import { FolioCsvExport } from "@/components/folio/FolioCsvExport";
 import { useWizard } from "@/components/wizard/wizard-context";
+import { toMm } from "@/lib/calc/units";
 import { unchangedWizardDemoScope } from "@/lib/wizard/reducer";
 import { ReasoningProvider, useReasoning } from "@/components/wizard/reasoning-context";
 import { PipelineStatusBar } from "@/components/wizard/pipeline-status-bar";
@@ -183,48 +184,50 @@ export function StageResultsFolio({
 }) {
   const { state, dispatch } = useWizard();
   const results = state.results;
+  const metadataUnit = state.units.metadata;
+  const gaugeUncertaintyMm = toMm(state.metadata.gaugeUncertainty, metadataUnit);
   const [selectedCmlId, setSelectedCmlId] = useState<string | null>(null);
   const [tab, setTab] = useState<ResultsTab>("all");
   const [query, setQuery] = useState("");
-  const [savedVisible, setSavedVisible] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [unresolvedCitations, setUnresolvedCitations] = useState<Set<string>>(new Set());
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const metrics = useMemo(
-    () => (results ? buildHeroMetrics(results, state.metadata) : null),
-    [results, state.metadata],
+    () => (results ? buildHeroMetrics(results, state.metadata, metadataUnit) : null),
+    [results, state.metadata, metadataUnit],
   );
   const unitEntries = useMemo(
-    () => (results ? buildUnitMatrixEntries(results.readings, state.metadata.gaugeUncertainty) : []),
-    [results, state.metadata.gaugeUncertainty],
+    () => (results ? buildUnitMatrixEntries(results.readings, gaugeUncertaintyMm) : []),
+    [results, gaugeUncertaintyMm],
   );
   const tankRows = useMemo(
     () => (results ? buildTankSummaries(results.readings) : []),
     [results],
   );
   const dumbbellItems = useMemo(
-    () => (results ? buildDumbbellItems(results.readings, state.metadata.gaugeUncertainty, 12) : []),
-    [results, state.metadata.gaugeUncertainty],
+    () => (results ? buildDumbbellItems(results.readings, gaugeUncertaintyMm, 12) : []),
+    [results, gaugeUncertaintyMm],
   );
   const trendPackage = useMemo(
-    () => (results ? buildCampaignTrendPackage(results.readings, state.metadata.gaugeUncertainty) : null),
-    [results, state.metadata.gaugeUncertainty],
+    () => (results ? buildCampaignTrendPackage(results.readings, gaugeUncertaintyMm) : null),
+    [results, gaugeUncertaintyMm],
   );
   const fanPackage = useMemo(
-    () => (results ? buildLimitingFanPackage(results.readings, state.metadata.gaugeUncertainty) : null),
-    [results, state.metadata.gaugeUncertainty],
+    () => (results ? buildLimitingFanPackage(results.readings, gaugeUncertaintyMm) : null),
+    [results, gaugeUncertaintyMm],
   );
   const heatmapMatrix = useMemo(
-    () => (results ? buildHeatmapMatrix(results.readings) : null),
-    [results],
+    () => (results ? buildHeatmapMatrix(results.readings, gaugeUncertaintyMm) : null),
+    [results, gaugeUncertaintyMm],
   );
   const waffleData = useMemo(
-    () => (results ? buildWaffleAndFlags(results.readings, state.metadata.gaugeUncertainty) : null),
-    [results, state.metadata.gaugeUncertainty],
+    () => (results ? buildWaffleAndFlags(results.readings, gaugeUncertaintyMm) : null),
+    [results, gaugeUncertaintyMm],
   );
   const scatterData = useMemo(
-    () => (results ? buildScatterRegression(results.readings, state.metadata.gaugeUncertainty) : null),
-    [results, state.metadata.gaugeUncertainty],
+    () => (results ? buildScatterRegression(results.readings, gaugeUncertaintyMm) : null),
+    [results, gaugeUncertaintyMm],
   );
 
   const visibleReadings = useMemo(
@@ -269,10 +272,10 @@ export function StageResultsFolio({
   const handleSaveReview = () => {
     const snapshot = buildCurrentReportSnapshot(state, state.ui.evaluatedAt);
     if (!snapshot) return;
-    rememberReportSnapshot(snapshot);
-    setSavedVisible(true);
+    const saved = rememberReportSnapshot(snapshot);
+    setSaveNotice(saved ? "Saved — this session only" : "Storage unavailable. This review stays available until you reload or close the app.");
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => setSavedVisible(false), 2500);
+    if (saved) saveTimer.current = setTimeout(() => setSaveNotice(null), 2500);
   };
 
   const jumpAndHighlightCml = (cmlId: string) => {
@@ -329,7 +332,7 @@ export function StageResultsFolio({
 
       <Spread03Dumbbell
         items={dumbbellItems}
-        tNominalMm={state.metadata.tNominal}
+        tNominalMm={toMm(state.metadata.tNominal, metadataUnit)}
         onSelectCml={jumpAndHighlightCml}
       />
 
@@ -339,7 +342,7 @@ export function StageResultsFolio({
 
       <Spread06ScrollyFan
         fanPackage={fanPackage}
-        gaugeUncertaintyMm={state.metadata.gaugeUncertainty}
+        gaugeUncertaintyMm={gaugeUncertaintyMm}
         onSelectCml={jumpAndHighlightCml}
       />
 
@@ -526,9 +529,9 @@ export function StageResultsFolio({
             </button>
 
             <div className="flex flex-wrap items-center gap-3">
-              {savedVisible ? (
+              {saveNotice ? (
                 <span role="status" className="text-xs text-[var(--ink-2)]">
-                  Saved — this session only
+                  {saveNotice}
                 </span>
               ) : null}
               <button type="button" onClick={handleSaveReview} className="folio-btn-secondary">

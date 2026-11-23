@@ -58,6 +58,18 @@ describe("sign-off is scoped to the report that was evaluated", () => {
     expect(buildCurrentReportSnapshot(historical, historical.ui.evaluatedAt)).toBeNull();
   });
 
+  it("retains sign-off in the open app when storage writes fail and persists it once storage recovers", () => {
+    const setItem = vi.spyOn(sessionStorage, "setItem");
+    const save = setItem.getMockImplementation()!;
+    setItem.mockImplementation(() => { throw new DOMException("Storage full", "QuotaExceededError"); });
+    expect(writeReportSnapshot(withSignOff(current, signOff))).toBe(false);
+    expect(rememberReportSnapshot(current)).toBe(false);
+    expect(readReportSnapshot()?.signOff).toEqual(signOff);
+    setItem.mockImplementation(save);
+    expect(rememberReportSnapshot(current)).toBe(true);
+    expect(readReportSnapshot()?.signOff).toEqual(signOff);
+  });
+
   it("marks a saved report as historical after an edit clears current results", () => {
     const edited = wizardReducer(evaluated, { type: "set-metadata-field", field: "od", value: "200" });
     expect(matchesReportEvaluation(current, buildCurrentReportSnapshot(edited, edited.ui.evaluatedAt))).toBe(false);

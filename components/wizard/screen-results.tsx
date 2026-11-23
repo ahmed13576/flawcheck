@@ -52,6 +52,7 @@ import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { CmlHeatmap } from "@/components/analytics/cml-heatmap";
 import { TrendCurve } from "@/components/analytics/trend-curve";
 import { MetricGauge } from "@/components/analytics/metric-gauge";
+import { toMm } from "@/lib/calc/units";
 import {
   buildGoverningTrendPoints,
   buildLatestPerCml,
@@ -82,16 +83,19 @@ export const ROW_HIGHLIGHTED_TESTID = "results-row-highlighted";
 function VisualAnalyticsPanel({
   readings,
   metadata,
+  metadataUnit,
   selectedCmlId,
   onSelectCml,
 }: {
   readings: ReadingResult[];
   metadata: ComponentMetadata;
+  metadataUnit: Unit;
   selectedCmlId: string | null;
   onSelectCml: (cmlId: string | null) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
-  const heatmapItems = useMemo(() => buildLatestPerCml(readings), [readings]);
+  const gaugeUncertaintyMm = toMm(metadata.gaugeUncertainty, metadataUnit);
+  const heatmapItems = useMemo(() => buildLatestPerCml(readings, gaugeUncertaintyMm), [readings, gaugeUncertaintyMm]);
   const governing = useMemo(() => buildGoverningTrendPoints(readings), [readings]);
 
   if (readings.length === 0) {
@@ -136,13 +140,14 @@ function VisualAnalyticsPanel({
               points={governing.points}
               tRequiredMm={governing.tRequiredMm}
               crGoverningMmYr={governing.crGoverningMmYr}
+              gaugeUncertaintyMm={gaugeUncertaintyMm}
             />
           )}
           <MetricGauge
             label="Governing CML safety margin"
             currentMm={governing.points.at(-1)?.thicknessMm ?? 0}
             tRequiredMm={governing.tRequiredMm}
-            tNominalMm={metadata.tNominal}
+            tNominalMm={toMm(metadata.tNominal, metadataUnit)}
             crMmYr={governing.crGoverningMmYr}
           />
         </div>
@@ -349,6 +354,7 @@ export function ScreenResultsContent({
         <VisualAnalyticsPanel
           readings={results.readings}
           metadata={metadata}
+          metadataUnit={units.metadata}
           selectedCmlId={selectedCmlId}
           onSelectCml={setSelectedCmlId}
         />
