@@ -356,12 +356,12 @@ describe("final-milestone-review additions — Rev 0 header (REPT-01) + PLAT-03 
 describe("06-01 verdict glossary block — clause-cited conclusions section", () => {
   it("renders the three glossary entries inside the conclusions section in locked order", () => {
     const markup = renderReport();
-    const acceptIdx = markup.indexOf("Wall thickness meets the code minimum at this location.");
+    const acceptIdx = markup.indexOf("Wall thickness is in the calculated accept band at this location.");
     const recheckIdx = markup.indexOf(
       "Thickness is close to the limit — re-measure to confirm before deciding.",
     );
     const failIdx = markup.indexOf(
-      "Wall is thinner than the code allows at this location. Action required.",
+      "Wall thickness is below the calculated requirement here. Action required.",
     );
     expect(acceptIdx).toBeGreaterThan(-1);
     expect(recheckIdx).toBeGreaterThan(acceptIdx);

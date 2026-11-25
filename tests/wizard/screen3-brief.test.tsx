@@ -156,13 +156,13 @@ describe("Screen 3 What-we-found brief (REPT-04 / UI-6.1..UI-6.3)", () => {
       "Next action: re-measure the failing locations and disposition them against the code before continued service.",
     );
     expect(section).toContain(
-      "1 readings are ACCEPT — wall thickness meets the code minimum.",
+      "1 readings are ACCEPT — thickness is in the calculated accept band.",
     );
     expect(section).toContain(
       "1 are RE-CHECK — thickness is close to the limit and must be confirmed.",
     );
     expect(section).toContain(
-      "1 are FAIL — wall is thinner than the code allows.",
+      "1 are FAIL — wall thickness is below the calculated requirement.",
     );
     // Locked order inside the section: disposition -> next action -> narrative.
     const dispositionIdx = section.indexOf("readings failed");
@@ -208,7 +208,7 @@ describe("Screen 3 What-we-found brief (REPT-04 / UI-6.1..UI-6.3)", () => {
       markup.indexOf('aria-label="What we found"'),
       markup.indexOf('aria-label="Finding metrics"'),
     );
-    expect(section).toContain("All 2 readings meet the code minimum.");
+    expect(section).toContain("All 2 readings are in the calculated ACCEPT thickness band.");
     expect(section).not.toContain("<ul");
     expect(section).toContain("Next action: continue the established inspection interval");
   });
@@ -219,12 +219,12 @@ describe("Screen 3 verdict-glossary footer (REPT-06 / UI-6.9/UI-6.10)", () => {
     const markup = renderResults(MIXED_RESULTS);
     expect(markup).toContain('aria-label="Verdict glossary"');
     // Locked plain sentences (verbatim from the shared constant).
-    expect(markup).toContain("Wall thickness meets the code minimum at this location.");
+    expect(markup).toContain("Wall thickness is in the calculated accept band at this location.");
     expect(markup).toContain(
       "Thickness is close to the limit — re-measure to confirm before deciding.",
     );
     expect(markup).toContain(
-      "Wall is thinner than the code allows at this location. Action required.",
+      "Wall thickness is below the calculated requirement here. Action required.",
     );
     // Clause sub-lines composed ONLY via citationRef — mono text, non-empty.
     expect(markup).toContain("API 574 §10.5.1.4");

@@ -119,7 +119,7 @@ export function Spread02Disposition({
                       {
                         category: "FAIL",
                         value: `${totalSummary.fail.toLocaleString("en-US")} (${failPct.toFixed(1)}%)`,
-                        subtitle: "Below t-required code minimum",
+                        subtitle: "Below calculated required thickness",
                       },
                       e.clientX,
                       e.clientY,

@@ -98,9 +98,9 @@ describe("06-01 buildFindingsBrief — the three canonical copy cases (UI-6.5)",
       "Next action: re-measure the failing locations and disposition them against the code before continued service.",
     );
     expect(brief.narrative).toBe(
-      "409 readings are ACCEPT — wall thickness meets the code minimum. " +
+      "409 readings are ACCEPT — thickness is in the calculated accept band. " +
         "9 are RE-CHECK — thickness is close to the limit and must be confirmed. " +
-        "2 are FAIL — wall is thinner than the code allows.",
+        "2 are FAIL — wall thickness is below the calculated requirement.",
     );
     expect(brief.worstLocations).toEqual([
       { name: "S6-G07", verdict: "reject", why: "No safe service life remaining" },
@@ -126,12 +126,12 @@ describe("06-01 buildFindingsBrief — the three canonical copy cases (UI-6.5)",
   it("all-accept case: collapsed forms and an EMPTY worst list (no placeholder)", () => {
     const s = summary({ total: 420, accept: 420 });
     const brief = buildFindingsBrief(s, [reading({ readingId: "a1", cml: "S6-G01" })]);
-    expect(brief.dispositionSentence).toBe("All 420 readings meet the code minimum.");
+    expect(brief.dispositionSentence).toBe("All 420 readings are in the calculated ACCEPT thickness band.");
     expect(brief.nextActionSentence).toBe(
       "Next action: continue the established inspection interval — the earliest next inspection is dated in the register.",
     );
     expect(brief.narrative).toBe(
-      "All 420 readings are ACCEPT — wall thickness meets the code minimum at every measured point.",
+      "All 420 readings are ACCEPT — every measured point is in the calculated thickness accept band.",
     );
     expect(brief.worstLocations).toEqual([]);
   });
@@ -143,13 +143,13 @@ describe("06-01 buildFindingsBrief — the three canonical copy cases (UI-6.5)",
       reading({ readingId: "f2", cml: "S6-G02", verdict: "reject", rlYears: 0.5, nextInspection: null, flags: ["immediate_inspection"] }),
     ]);
     expect(brief.dispositionSentence).toBe(
-      "All 4,912 readings failed — the component is below the code minimum everywhere measured.",
+      "All 4,912 readings failed — every measured point is below its calculated required thickness.",
     );
     expect(brief.nextActionSentence).toBe(
       "Next action: take the component out of service and notify the responsible inspector.",
     );
     expect(brief.narrative).toBe(
-      "None of the 4,912 readings are ACCEPT. All are FAIL — wall is thinner than the code allows.",
+      "None of the 4,912 readings are ACCEPT. All are FAIL — wall thickness is below the calculated requirement.",
     );
     // Cap min(5, non-accept) — two fixtures → both listed.
     expect(brief.worstLocations).toHaveLength(2);
@@ -172,7 +172,7 @@ describe("06-01 buildFindingsBrief — degenerate inputs (P4 / UI-6.8)", () => {
       reading({ readingId: "only", cml: "S6-G01", verdict: "reject", rlYears: 0, flags: ["immediate_inspection"], nextInspection: null }),
     ]);
     expect(brief.dispositionSentence).toBe(
-      "All 1 readings failed — the component is below the code minimum everywhere measured.",
+      "All 1 readings failed — every measured point is below its calculated required thickness.",
     );
     expect(brief.nextActionSentence).not.toBe("");
     expect(brief.narrative).not.toBe("");
@@ -181,7 +181,7 @@ describe("06-01 buildFindingsBrief — degenerate inputs (P4 / UI-6.8)", () => {
 
   it("a zero-length readings array renders sensible (non-empty) sentences", () => {
     const brief = buildFindingsBrief(summary({ total: 0 }), []);
-    expect(brief.dispositionSentence).toBe("All 0 readings meet the code minimum.");
+    expect(brief.dispositionSentence).toBe("All 0 readings are in the calculated ACCEPT thickness band.");
     expect(brief.nextActionSentence).not.toBe("");
     expect(brief.narrative).not.toBe("");
     expect(brief.worstLocations).toEqual([]);
@@ -371,12 +371,12 @@ describe("06-01 VERDICT_GLOSSARY (REPT-06 / UI-6.9) — locked copy + locked cit
   });
 
   it("the plain sentences match the locked copy verbatim", () => {
-    expect(VERDICT_GLOSSARY.accept.plain).toBe("Wall thickness meets the code minimum at this location.");
+    expect(VERDICT_GLOSSARY.accept.plain).toBe("Wall thickness is in the calculated accept band at this location.");
     expect(VERDICT_GLOSSARY.re_check.plain).toBe(
       "Thickness is close to the limit — re-measure to confirm before deciding.",
     );
     expect(VERDICT_GLOSSARY.reject.plain).toBe(
-      "Wall is thinner than the code allows at this location. Action required.",
+      "Wall thickness is below the calculated requirement here. Action required.",
     );
   });
 
@@ -391,10 +391,10 @@ describe("06-01 dashboard copy builders (UI-6.15 / UI-6.18 / UI-6.19)", () => {
       "2 of 420 readings FAILED — the worst locations need immediate inspection.",
     );
     expect(buildDispositionBannerSentence(summary({ total: 420, accept: 408, reCheck: 12 }))).toBe(
-      "408 of 420 readings meet the code minimum — 12 readings need re-check before disposition.",
+      "408 of 420 readings are in the calculated ACCEPT thickness band — 12 readings need re-check before disposition.",
     );
     expect(buildDispositionBannerSentence(summary({ total: 420, accept: 420 }))).toBe(
-      "All 420 readings meet the code minimum — acceptable for continued service.",
+      "All 420 readings are in the calculated ACCEPT thickness band.",
     );
   });
 

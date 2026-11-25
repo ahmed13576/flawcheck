@@ -256,9 +256,9 @@ export function buildFindingsBrief(
 
   let dispositionSentence: string;
   if (allAccept) {
-    dispositionSentence = `All ${fmtCount(total)} readings meet the code minimum.`;
+    dispositionSentence = `All ${fmtCount(total)} readings are in the calculated ACCEPT thickness band.`;
   } else if (allFail) {
-    dispositionSentence = `All ${fmtCount(total)} readings failed — the component is below the code minimum everywhere measured.`;
+    dispositionSentence = `All ${fmtCount(total)} readings failed — every measured point is below its calculated required thickness.`;
   } else if (summary.fail > 0) {
     if (summary.fail <= 3) {
       // ≤ 3 fails: name the failing locations inline (worst-order names, deduplicated per WR-02).
@@ -295,19 +295,19 @@ export function buildFindingsBrief(
 
   let narrative: string;
   if (allFail) {
-    narrative = `None of the ${fmtCount(total)} readings are ACCEPT. All are FAIL — wall is thinner than the code allows.`;
+    narrative = `None of the ${fmtCount(total)} readings are ACCEPT. All are FAIL — wall thickness is below the calculated requirement.`;
   } else if (allAccept) {
-    narrative = `All ${fmtCount(total)} readings are ACCEPT — wall thickness meets the code minimum at every measured point.`;
+    narrative = `All ${fmtCount(total)} readings are ACCEPT — every measured point is in the calculated thickness accept band.`;
   } else {
     const clauses: string[] = [];
     if (summary.accept > 0) {
-      clauses.push(`${fmtCount(summary.accept)} readings are ACCEPT — wall thickness meets the code minimum.`);
+      clauses.push(`${fmtCount(summary.accept)} readings are ACCEPT — thickness is in the calculated accept band.`);
     }
     if (summary.reCheck > 0) {
       clauses.push(`${fmtCount(summary.reCheck)} are RE-CHECK — thickness is close to the limit and must be confirmed.`);
     }
     if (summary.fail > 0) {
-      clauses.push(`${fmtCount(summary.fail)} are FAIL — wall is thinner than the code allows.`);
+      clauses.push(`${fmtCount(summary.fail)} are FAIL — wall thickness is below the calculated requirement.`);
     }
     narrative = clauses.join(" ");
   }
@@ -363,7 +363,7 @@ export type VerdictGlossaryEntry = { plain: string; citationId: string | null };
 
 export const VERDICT_GLOSSARY: Record<Verdict, VerdictGlossaryEntry> = {
   accept: {
-    plain: "Wall thickness meets the code minimum at this location.",
+    plain: "Wall thickness is in the calculated accept band at this location.",
     citationId: "api574_10_5_1_4",
   },
   re_check: {
@@ -371,7 +371,7 @@ export const VERDICT_GLOSSARY: Record<Verdict, VerdictGlossaryEntry> = {
     citationId: "api570_7_1_2_governing",
   },
   reject: {
-    plain: "Wall is thinner than the code allows at this location. Action required.",
+    plain: "Wall thickness is below the calculated requirement here. Action required.",
     citationId: "api570_7_6",
   },
 };
@@ -390,9 +390,9 @@ export function buildDispositionBannerSentence(
     return `${fmtCount(summary.fail)} of ${fmtCount(summary.total)} readings FAILED — the worst locations need immediate inspection.`;
   }
   if (summary.reCheck > 0) {
-    return `${fmtCount(summary.accept)} of ${fmtCount(summary.total)} readings meet the code minimum — ${fmtCount(summary.reCheck)} readings need re-check before disposition.`;
+    return `${fmtCount(summary.accept)} of ${fmtCount(summary.total)} readings are in the calculated ACCEPT thickness band — ${fmtCount(summary.reCheck)} readings need re-check before disposition.`;
   }
-  return `All ${fmtCount(summary.total)} readings meet the code minimum — acceptable for continued service.`;
+  return `All ${fmtCount(summary.total)} readings are in the calculated ACCEPT thickness band.`;
 }
 
 /** Locked what-to-do-next line (UI-6.18). */
