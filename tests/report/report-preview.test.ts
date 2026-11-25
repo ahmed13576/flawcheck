@@ -20,6 +20,7 @@ import {
   citationRef,
   earliestNextInspection,
 } from "@/components/report/report-document";
+import { evaluateIndication } from "@/lib/calc/ptmt";
 import type { ReportSnapshot } from "@/lib/report/session-snapshot";
 import type { ReadingResult } from "@/lib/ingest/session";
 
@@ -111,10 +112,10 @@ const FIXTURE_SNAPSHOT: ReportSnapshot = {
   notes: "",
 };
 
-function renderReport(): string {
+function renderReport(snapshot = FIXTURE_SNAPSHOT): string {
   return renderToStaticMarkup(
     createElement(ReportDocument, {
-      snapshot: FIXTURE_SNAPSHOT,
+      snapshot,
       generatedAt: "2026-09-27T09:00:00Z",
     }),
   );
@@ -238,6 +239,21 @@ describe("FS-12 clause citation invariant (allowlist renderer)", () => {
       "is below the calculated required thickness and requires disposition before continued service.",
     );
     expect(markup).toContain("requires Level 2/3 inspector evaluation");
+  });
+
+  it("shows the assessed shape and recorded crack suspicion beside the dimensional verdict", () => {
+    const indication = {
+      ...FIXTURE_SNAPSHOT.indications[0],
+      lengthMm: 2,
+      widthMm: 1.9,
+      crackSuspect: true,
+    };
+    const assessed = { ...indication, ...evaluateIndication(indication) };
+    const markup = renderReport({ ...FIXTURE_SNAPSHOT, indications: [assessed] });
+
+    expect(assessed.verdict).toBe("accept");
+    expect(markup).toContain("Rounded (entered as linear)");
+    expect(markup).toContain("Suspected crack. Have a qualified inspector review this indication.");
   });
 
   it("an all-accept session renders the single muted placeholder line", () => {

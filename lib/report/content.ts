@@ -12,6 +12,7 @@
  * Nothing from client components.
  */
 import { criteria } from "@/lib/calc/criteria";
+import { indicationMorphology } from "@/lib/calc/ptmt";
 // Protected-tree READ-ONLY use (AGENTS.md): roundTo is the lib/calc rounding
 // primitive the verdict-band comparison uses — the presentation layer mirrors
 // the 6-dp convention by REUSING it, never by re-deriving math.
@@ -121,7 +122,7 @@ export function buildConclusions(snapshot: ReportSnapshot): ConclusionLine[] {
         ? "requires Level 2/3 inspector evaluation"
         : "requires inspector review before disposition";
     lines.push({
-      text: `The ${indication.morphology} ${indication.method} indication ${action}.`,
+      text: `The ${indicationMorphology(indication)} ${indication.method} indication ${action}.`,
       citationId: citationRef(indication.citationId) !== "" ? indication.citationId : null,
     });
   }

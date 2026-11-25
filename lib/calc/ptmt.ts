@@ -36,12 +36,14 @@ function isRelevant(indication: PtmIndication): boolean {
   return Math.max(indication.lengthMm, indication.widthMm) > criteria.ptmt.relevance_threshold_mm;
 }
 
-function isLinear(indication: PtmIndication): boolean {
-  return indication.lengthMm > 3 * indication.widthMm;
+export function indicationMorphology(
+  indication: Pick<PtmIndication, "lengthMm" | "widthMm">,
+): PtmIndication["morphology"] {
+  return indication.lengthMm > 3 * indication.widthMm ? "linear" : "rounded";
 }
 
 export function requiresIndicationSpacing(indication: PtmIndication): boolean {
-  return isRelevant(indication) && !isLinear(indication) &&
+  return isRelevant(indication) && indicationMorphology(indication) === "rounded" &&
     indication.count >= criteria.ptmt.limits.aligned_rounded_cluster.count_threshold;
 }
 
@@ -78,7 +80,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
     };
   }
 
-  if (isLinear(ind)) {
+  if (indicationMorphology(ind) === "linear") {
     return {
       verdict: "reject",
       detail:

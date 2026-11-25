@@ -19,7 +19,8 @@
  * (components/wizard/verdict-chip.tsx — the single source; a test pins the
  * identity via verdictLabel()).
  */
-import { formatFixed } from "@/lib/wizard/format";
+import { CRACK_SUSPECT_REVIEW_COPY, formatFixed } from "@/lib/wizard/format";
+import { indicationMorphology } from "@/lib/calc/ptmt";
 import { governingRateForDisplay } from "@/lib/report/content";
 import { toMm } from "@/lib/calc/units";
 import { verdictBand } from "@/lib/calc/verdicts";
@@ -162,11 +163,13 @@ export function fallbackNarrativeForIndication(
   thresholds: unknown,
 ): string {
   void thresholds; // the template restates only the engine's own detail copy
-  const morphology = indication.morphology === "linear" ? "linear" : "rounded";
+  const morphology = indicationMorphology(indication);
   const lines: string[] = [];
   lines.push(
     `The ${morphology} ${indication.method} indication measures L ${formatFixed(indication.lengthMm, 1)} × W ${formatFixed(indication.widthMm, 1)} mm (${indication.count} recorded).`,
   );
+  if (indication.morphology !== morphology) lines.push(`The entered shape was ${indication.morphology}.`);
+  if (indication.crackSuspect) lines.push(CRACK_SUSPECT_REVIEW_COPY);
   lines.push(`${indication.detail} [[cite:${indication.citationId}]]`);
   lines.push(`Verdict: ${VERDICT_LABELS[indication.verdict]}. ${FALLBACK_CLOSING_SENTENCE}`);
   return lines.join("\n\n");

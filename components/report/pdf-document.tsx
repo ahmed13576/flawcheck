@@ -37,7 +37,7 @@ import {
   VERDICT_GLOSSARY_ORDER,
 } from "@/lib/report/content";
 import { corrosionGaugeDeadbandMm, minimumShortTermIntervalYears } from "@/lib/calc/criteria";
-import { formatFixed, formatFlagLabel } from "@/lib/wizard/format";
+import { CRACK_SUSPECT_REVIEW_COPY, formatFixed, formatFlagLabel, formatIndicationMorphology } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { calcFanPlotGeometry } from "@/lib/analytics/geometry";
 import { buildLimitingSeries } from "@/lib/analytics/adapters";
@@ -329,7 +329,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           {ptmtRejects.length ? (
             ptmtRejects.map((i) => (
               <Text key={i.id} style={styles.small}>
-                Priority 1 · {i.method} {i.morphology} indication · L {n(i.lengthMm, 1)} × W {n(i.widthMm, 1)} mm · {verdictLabel(i.verdict)} · field label overridden by deterministic ASME B31.3 surface indication rule ({citationRef(i.citationId)}) · NDT examination, API inspection, and engineering/FFS decisions remain separate responsible roles.
+                Priority 1 · {i.method} indication · {formatIndicationMorphology(i)} · L {n(i.lengthMm, 1)} × W {n(i.widthMm, 1)} mm · {verdictLabel(i.verdict)} · field label overridden by deterministic ASME B31.3 surface indication rule ({citationRef(i.citationId)}) · NDT examination, API inspection, and engineering/FFS decisions remain separate responsible roles.
               </Text>
             ))
           ) : (
@@ -453,21 +453,22 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           <Text style={styles.small}>No PT/MT indications recorded for this evaluation.</Text>
         ) : (
           <View>
-            {tableRow(["Method", "Morphology", "Dimensions", "Verdict", "Clause reference"], [10, 18, 20, 16, 36], true)}
-            {snapshot.indications.map((ind) =>
-              tableRow(
+            {tableRow(["Method", "Assessed shape", "Dimensions", "Verdict", "Clause reference"], [10, 18, 20, 16, 36], true)}
+            {snapshot.indications.map((ind) => {
+              const dimensions = `L ${n(ind.lengthMm, 1)} × W ${n(ind.widthMm, 1)} mm`;
+              return tableRow(
                 [
                   ind.method,
-                  ind.morphology,
-                  `L ${n(ind.lengthMm, 1)} × W ${n(ind.widthMm, 1)} mm`,
+                  formatIndicationMorphology(ind),
+                  ind.crackSuspect ? `${dimensions}\n${CRACK_SUSPECT_REVIEW_COPY}` : dimensions,
                   verdictLabel(ind.verdict),
                   citationRef(ind.citationId),
                 ],
                 [10, 18, 20, 16, 36],
                 false,
                 ind.id,
-              ),
-            )}
+              );
+            })}
           </View>
         )}
 

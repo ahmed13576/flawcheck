@@ -13,6 +13,7 @@ import {
   VERDICT_LABELS,
   FALLBACK_CLOSING_SENTENCE,
 } from "@/lib/reasoning/fallback";
+import { evaluateIndication } from "@/lib/calc/ptmt";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { formatFixed } from "@/lib/wizard/format";
 import type {
@@ -189,6 +190,16 @@ describe("fallbackNarrativeForIndication", () => {
     detail: "Relevant linear indications are rejected — escalate to Level 2/3 inspector evaluation.",
     citationId: "asme_b31_3_344_3_2",
   };
+
+  it("uses the assessed morphology and retains crack suspicion even when dimensions accept", () => {
+    const input = { ...indication, lengthMm: 2, widthMm: 1.9, crackSuspect: true };
+    const text = fallbackNarrativeForIndication({ ...input, ...evaluateIndication(input) }, {});
+
+    expect(text).toContain("The rounded MT indication");
+    expect(text).toContain("The entered shape was linear.");
+    expect(text).toContain("Suspected crack. Have a qualified inspector review this indication.");
+    expect(text).toContain("Verdict: ACCEPT.");
+  });
 
   it("cites only indication.citationId and restates dims, count, and the engine detail", () => {
     const text = fallbackNarrativeForIndication(indication, { thresholds: true });

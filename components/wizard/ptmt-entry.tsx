@@ -14,6 +14,7 @@ import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { parseNumericCell } from "@/lib/ingest/validate";
 import { indicationProblem, requiresIndicationSpacing } from "@/lib/calc/ptmt";
+import { criteria } from "@/lib/calc/criteria";
 import {
   MAX_NOTES_LENGTH,
   MAX_PTMT_INDICATIONS,
@@ -28,6 +29,7 @@ function PositiveNumberInput({
   onCommit,
   allowZero = false,
   required = true,
+  wholeNumber = false,
 }: {
   id: string;
   label: string;
@@ -35,10 +37,12 @@ function PositiveNumberInput({
   onCommit: (value: number | null) => void;
   allowZero?: boolean;
   required?: boolean;
+  wholeNumber?: boolean;
 }) {
   const [raw, setRaw] = useState(String(value ?? ""));
   const isValid = (number: number | null): number is number =>
-    number !== null && Number.isFinite(number) && (allowZero ? number >= 0 : number > 0);
+    number !== null && Number.isFinite(number) &&
+    (allowZero ? number >= 0 : number > 0) && (!wholeNumber || Number.isInteger(number));
   const invalid = !isValid(parseNumericCell(raw.trim())) && (required || raw.trim() !== "");
   return (
     <div className="flex flex-col gap-1">
@@ -48,7 +52,7 @@ function PositiveNumberInput({
       <input
         id={id}
         type="text"
-        inputMode="decimal"
+        inputMode={wholeNumber ? "numeric" : "decimal"}
         value={raw}
         aria-invalid={invalid || undefined}
         onChange={(event) => {
@@ -129,7 +133,8 @@ function IndicationRow({
         id={`count-${indication.id}`}
         label="Count"
         value={indication.count}
-        onCommit={(count) => onUpdate({ count: count === null ? 0 : Math.max(1, Math.round(count)) })}
+        wholeNumber
+        onCommit={(count) => onUpdate({ count: count ?? 0 })}
       />
 
       {indication.count >= 2 && (
@@ -146,6 +151,7 @@ function IndicationRow({
       <label className="flex min-h-9 items-center gap-2 text-sm">
         <input
           type="checkbox"
+          aria-describedby="ptmt-crack-hint"
           checked={indication.crackSuspect}
           onChange={(event) => onUpdate({ crackSuspect: event.target.checked })}
         />
@@ -234,6 +240,9 @@ export function PtmtEntry({
 
       {indications.length > 0 && (
         <div className="mt-4 flex flex-col gap-3">
+          <p id="ptmt-crack-hint" className="text-sm text-muted-foreground">
+            Record any suspected crack for inspector review. If both dimensions are {criteria.ptmt.relevance_threshold_mm} mm or smaller, this also changes the result to RE-CHECK.
+          </p>
           {indications.map((indication) => (
             <IndicationRow
               key={indication.id}

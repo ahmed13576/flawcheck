@@ -14,7 +14,7 @@
  */
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
-import { formatFixed, formatFlagLabel } from "@/lib/wizard/format";
+import { CRACK_SUSPECT_REVIEW_COPY, formatFixed, formatFlagLabel, formatIndicationMorphology } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import type { ReadingResult, Verdict } from "@/lib/ingest/session";
 import { isSignOffComplete, type ReportSnapshot, type ReportSignOff } from "@/lib/report/session-snapshot";
@@ -423,7 +423,7 @@ export function ReportDocument({
                 <thead className="bg-card text-xs text-muted-foreground">
                   <tr>
                     <th className={PAPER_TH} scope="col">Method</th>
-                    <th className={PAPER_TH} scope="col">Morphology</th>
+                    <th className={PAPER_TH} scope="col">Assessed shape</th>
                     <th className={PAPER_TH} scope="col">Dimensions</th>
                     <th className={PAPER_TH} scope="col">Verdict</th>
                     <th className={PAPER_TH} scope="col">Clause reference</th>
@@ -434,10 +434,13 @@ export function ReportDocument({
                     <tr key={indication.id} className="border-t border-border print:break-inside-avoid">
                       <td className={PAPER_TD}>{indication.method}</td>
                       <td className={PAPER_TD}>
-                        {indication.morphology === "linear" ? "Linear" : "Rounded"}
+                        {formatIndicationMorphology(indication)}
                       </td>
                       <td className={`${PAPER_TD} font-mono`}>
                         {`${formatFixed(indication.lengthMm, 1)} × ${formatFixed(indication.widthMm, 1)} mm`}
+                        {indication.crackSuspect && (
+                          <p className="mt-1 max-w-44 font-sans">{CRACK_SUSPECT_REVIEW_COPY}</p>
+                        )}
                       </td>
                       <td className={`${PAPER_TD} font-semibold ${verdictTextClass(indication.verdict)}`}>
                         {verdictLabel(indication.verdict)}
