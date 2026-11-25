@@ -358,7 +358,7 @@ describe("06-01 verdict glossary block — clause-cited conclusions section", ()
     const markup = renderReport();
     const acceptIdx = markup.indexOf("Wall thickness is in the calculated accept band at this location.");
     const recheckIdx = markup.indexOf(
-      "Thickness is close to the limit — re-measure to confirm before deciding.",
+      "Confirm the measurement or resolve the listed quality flags before deciding.",
     );
     const failIdx = markup.indexOf(
       "Wall thickness is below the calculated requirement here. Action required.",

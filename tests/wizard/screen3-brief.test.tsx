@@ -159,7 +159,7 @@ describe("Screen 3 What-we-found brief (REPT-04 / UI-6.1..UI-6.3)", () => {
       "1 readings are ACCEPT — thickness is in the calculated accept band.",
     );
     expect(section).toContain(
-      "1 are RE-CHECK — thickness is close to the limit and must be confirmed.",
+      "1 are RE-CHECK — confirm the measurement or resolve the listed quality flags.",
     );
     expect(section).toContain(
       "1 are FAIL — wall thickness is below the calculated requirement.",
@@ -210,7 +210,7 @@ describe("Screen 3 What-we-found brief (REPT-04 / UI-6.1..UI-6.3)", () => {
     );
     expect(section).toContain("All 2 readings are in the calculated ACCEPT thickness band.");
     expect(section).not.toContain("<ul");
-    expect(section).toContain("Next action: continue the established inspection interval");
+    expect(section).toContain("Next action: review the dates shown in the register");
   });
 });
 
@@ -221,7 +221,7 @@ describe("Screen 3 verdict-glossary footer (REPT-06 / UI-6.9/UI-6.10)", () => {
     // Locked plain sentences (verbatim from the shared constant).
     expect(markup).toContain("Wall thickness is in the calculated accept band at this location.");
     expect(markup).toContain(
-      "Thickness is close to the limit — re-measure to confirm before deciding.",
+      "Confirm the measurement or resolve the listed quality flags before deciding.",
     );
     expect(markup).toContain(
       "Wall thickness is below the calculated requirement here. Action required.",

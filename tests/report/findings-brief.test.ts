@@ -99,7 +99,7 @@ describe("06-01 buildFindingsBrief — the three canonical copy cases (UI-6.5)",
     );
     expect(brief.narrative).toBe(
       "409 readings are ACCEPT — thickness is in the calculated accept band. " +
-        "9 are RE-CHECK — thickness is close to the limit and must be confirmed. " +
+        "9 are RE-CHECK — confirm the measurement or resolve the listed quality flags. " +
         "2 are FAIL — wall thickness is below the calculated requirement.",
     );
     expect(brief.worstLocations).toEqual([
@@ -125,10 +125,10 @@ describe("06-01 buildFindingsBrief — the three canonical copy cases (UI-6.5)",
 
   it("all-accept case: collapsed forms and an EMPTY worst list (no placeholder)", () => {
     const s = summary({ total: 420, accept: 420 });
-    const brief = buildFindingsBrief(s, [reading({ readingId: "a1", cml: "S6-G01" })]);
+    const brief = buildFindingsBrief(s, [reading({ readingId: "a1", cml: "S6-G01", nextInspection: null })]);
     expect(brief.dispositionSentence).toBe("All 420 readings are in the calculated ACCEPT thickness band.");
     expect(brief.nextActionSentence).toBe(
-      "Next action: continue the established inspection interval — the earliest next inspection is dated in the register.",
+      "Next action: review the dates shown in the register, if available, with the responsible inspector.",
     );
     expect(brief.narrative).toBe(
       "All 420 readings are ACCEPT — every measured point is in the calculated thickness accept band.",
@@ -146,13 +146,19 @@ describe("06-01 buildFindingsBrief — the three canonical copy cases (UI-6.5)",
       "All 4,912 readings failed — every measured point is below its calculated required thickness.",
     );
     expect(brief.nextActionSentence).toBe(
-      "Next action: take the component out of service and notify the responsible inspector.",
+      "Next action: notify the responsible inspector promptly to determine the service disposition.",
     );
     expect(brief.narrative).toBe(
       "None of the 4,912 readings are ACCEPT. All are FAIL — wall thickness is below the calculated requirement.",
     );
     // Cap min(5, non-accept) — two fixtures → both listed.
     expect(brief.worstLocations).toHaveLength(2);
+  });
+
+  it("explains an above-band RE-CHECK with a measurement quality flag", () => {
+    const s = summary({ total: 1, reCheck: 1 });
+    const entry = reading({ verdict: "re_check", tActualMm: 22, tRequiredMm: 2, flags: ["measurement_inconsistency"] });
+    expect(buildFindingsBrief(s, [entry]).worstLocations[0].why).toBe("A measurement quality flag needs review");
   });
 
   it("re-check-only case: disposition and next action flag the re-check before disposition", () => {
@@ -373,7 +379,7 @@ describe("06-01 VERDICT_GLOSSARY (REPT-06 / UI-6.9) — locked copy + locked cit
   it("the plain sentences match the locked copy verbatim", () => {
     expect(VERDICT_GLOSSARY.accept.plain).toBe("Wall thickness is in the calculated accept band at this location.");
     expect(VERDICT_GLOSSARY.re_check.plain).toBe(
-      "Thickness is close to the limit — re-measure to confirm before deciding.",
+      "Confirm the measurement or resolve the listed quality flags before deciding.",
     );
     expect(VERDICT_GLOSSARY.reject.plain).toBe(
       "Wall thickness is below the calculated requirement here. Action required.",
@@ -406,7 +412,7 @@ describe("06-01 dashboard copy builders (UI-6.15 / UI-6.18 / UI-6.19)", () => {
       "Next action: re-check the flagged locations to confirm thickness before disposition.",
     );
     expect(buildWhatToDoNextLine(summary({ total: 420, accept: 420 }))).toBe(
-      "Next action: continue the established inspection interval — earliest next inspection is dated in the register.",
+      "Next action: review the dates shown in the register, if available, with the responsible inspector.",
     );
   });
 

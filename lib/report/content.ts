@@ -11,7 +11,7 @@
  * of truth) and TYPES from lib/ingest/session + lib/report/session-snapshot.
  * Nothing from client components.
  */
-import { criteria } from "@/lib/calc/criteria";
+import { activeQualityAnomalyFlags, criteria } from "@/lib/calc/criteria";
 import { indicationMorphology } from "@/lib/calc/ptmt";
 // Protected-tree READ-ONLY use (AGENTS.md): roundTo is the lib/calc rounding
 // primitive the verdict-band comparison uses — the presentation layer mirrors
@@ -223,6 +223,9 @@ function whyFor(reading: ReadingResult): string {
       ? "Below the structural minimum thickness"
       : "Below the pressure-design minimum thickness";
   }
+  if (reading.flags.some((flag) => activeQualityAnomalyFlags().includes(flag))) {
+    return "A measurement quality flag needs review";
+  }
   return reading.flags.includes("insufficient_history")
     ? "Not enough survey history to compute remaining life"
     : "Within the gauge-uncertainty band — re-measure to confirm";
@@ -281,10 +284,10 @@ export function buildFindingsBrief(
   let nextActionSentence: string;
   if (allAccept) {
     nextActionSentence =
-      "Next action: continue the established inspection interval — the earliest next inspection is dated in the register.";
+      "Next action: review the dates shown in the register, if available, with the responsible inspector.";
   } else if (allFail) {
     nextActionSentence =
-      "Next action: take the component out of service and notify the responsible inspector.";
+      "Next action: notify the responsible inspector promptly to determine the service disposition.";
   } else if (summary.fail > 0) {
     nextActionSentence =
       "Next action: re-measure the failing locations and disposition them against the code before continued service.";
@@ -304,7 +307,7 @@ export function buildFindingsBrief(
       clauses.push(`${fmtCount(summary.accept)} readings are ACCEPT — thickness is in the calculated accept band.`);
     }
     if (summary.reCheck > 0) {
-      clauses.push(`${fmtCount(summary.reCheck)} are RE-CHECK — thickness is close to the limit and must be confirmed.`);
+      clauses.push(`${fmtCount(summary.reCheck)} are RE-CHECK — confirm the measurement or resolve the listed quality flags.`);
     }
     if (summary.fail > 0) {
       clauses.push(`${fmtCount(summary.fail)} are FAIL — wall thickness is below the calculated requirement.`);
@@ -367,7 +370,7 @@ export const VERDICT_GLOSSARY: Record<Verdict, VerdictGlossaryEntry> = {
     citationId: "api574_10_5_1_4",
   },
   re_check: {
-    plain: "Thickness is close to the limit — re-measure to confirm before deciding.",
+    plain: "Confirm the measurement or resolve the listed quality flags before deciding.",
     citationId: "api570_7_1_2_governing",
   },
   reject: {
@@ -403,7 +406,7 @@ export function buildWhatToDoNextLine(summary: EvaluationResults["summary"]): st
   if (summary.reCheck > 0) {
     return "Next action: re-check the flagged locations to confirm thickness before disposition.";
   }
-  return "Next action: continue the established inspection interval — earliest next inspection is dated in the register.";
+  return "Next action: review the dates shown in the register, if available, with the responsible inspector.";
 }
 
 /** Locked CSV pointer line (UI-6.19) — static text, no hyperlink this phase. */
