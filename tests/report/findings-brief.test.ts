@@ -157,7 +157,7 @@ describe("06-01 buildFindingsBrief — the three canonical copy cases (UI-6.5)",
 
   it("explains an above-band RE-CHECK with a measurement quality flag", () => {
     const s = summary({ total: 1, reCheck: 1 });
-    const entry = reading({ verdict: "re_check", tActualMm: 22, tRequiredMm: 2, flags: ["measurement_inconsistency"] });
+    const entry = reading({ readingId: "flagged", verdict: "re_check", tActualMm: 22, tRequiredMm: 2, flags: ["measurement_inconsistency"] });
     expect(buildFindingsBrief(s, [entry]).worstLocations[0].why).toBe("A measurement quality flag needs review");
   });
 
