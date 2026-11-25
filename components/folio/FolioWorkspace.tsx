@@ -136,7 +136,7 @@ export function FolioWorkspace() {
   const [showGrid, setShowGrid] = useState(false);
   const [activeSpreadIndex, setActiveSpreadIndex] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const lastStageRef = useRef<FolioStageId | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
 
   const hasRows = state.csv.rowCount > 0;
   const hasResults = Boolean(state.results && state.results.readings.length > 0);
@@ -171,27 +171,26 @@ export function FolioWorkspace() {
     }
   }, [state.ui.screen, state.csv.rowCount, dispatch]);
 
-  // Focus the new stage heading after a transition (and on a restored stage).
-  // Results and report load as dynamic chunks, so retry for a few frames until
-  // the heading actually mounts.
+  // Results and Report mount after their chunks load. Hand off focus once the
+  // heading exists, unless the inspector has already moved to another control.
   useEffect(() => {
-    if (lastStageRef.current === currentStage) return;
-    lastStageRef.current = currentStage;
+    const main = mainRef.current;
+    if (!main) return;
+    const previousFocus = document.activeElement;
     window.scrollTo({ top: 0, behavior: "auto" });
-    let frame = 0;
-    let attempts = 0;
-    const focusWhenReady = () => {
-      const heading = document.querySelector<HTMLElement>(
-        ".folio-root [data-screen-heading]",
-      );
-      if (heading) {
+    const observer = new MutationObserver(focusHeadingWhenReady);
+    function focusHeadingWhenReady() {
+      const heading = main?.querySelector<HTMLElement>("[data-screen-heading]");
+      if (!heading) return;
+      observer.disconnect();
+      const focused = document.activeElement;
+      if (focused === previousFocus || focused === document.body) {
         heading.focus({ preventScroll: true });
-        return;
       }
-      if (attempts++ < 20) frame = requestAnimationFrame(focusWhenReady);
-    };
-    frame = requestAnimationFrame(focusWhenReady);
-    return () => cancelAnimationFrame(frame);
+    }
+    observer.observe(main, { childList: true, subtree: true });
+    focusHeadingWhenReady();
+    return () => observer.disconnect();
   }, [currentStage]);
 
   const jumpToSpread = useCallback((idx: number) => {
@@ -290,7 +289,7 @@ export function FolioWorkspace() {
   // Scroll updates the header. Keep expensive stage renders tied to their own inputs.
   const evaluatedAt = state.ui.evaluatedAt;
   const stageContent = useMemo(() => (
-      <main id="main-content">
+      <main id="main-content" ref={mainRef}>
         {currentStage === 1 && <StageIngest />}
         {currentStage === 2 && <StageReview />}
         {currentStage === 3 && (
