@@ -459,7 +459,9 @@ export function ReportDocument({
           <h2 className="text-xl font-semibold tracking-tight">Clause-cited conclusions</h2>
           {conclusions.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              All readings and indications accept — no clause-cited exceptions in this evaluation.
+              {snapshot.indications.some((indication) => indication.crackSuspect)
+                ? "All calculated checks meet the criteria. Suspected cracks still require qualified inspector review."
+                : "All readings and indications accept — no clause-cited exceptions in this evaluation."}
             </p>
           ) : (
             <ol className="flex list-decimal flex-col gap-3 pl-6 text-sm leading-6 print:block print:space-y-1 print:pl-14 print:leading-snug">

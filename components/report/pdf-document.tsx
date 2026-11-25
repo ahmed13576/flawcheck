@@ -329,7 +329,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           {ptmtRejects.length ? (
             ptmtRejects.map((i) => (
               <Text key={i.id} style={styles.small}>
-                Priority 1 · {i.method} indication · {formatIndicationMorphology(i)} · L {n(i.lengthMm, 1)} × W {n(i.widthMm, 1)} mm · {verdictLabel(i.verdict)} · field label overridden by deterministic ASME B31.3 surface indication rule ({citationRef(i.citationId)}) · NDT examination, API inspection, and engineering/FFS decisions remain separate responsible roles.
+                Priority 1 · {i.method} indication · {formatIndicationMorphology(i)} · L {n(i.lengthMm, 1)} × W {n(i.widthMm, 1)} mm · {verdictLabel(i.verdict)} · assessed under the ASME B31.3 surface indication rule ({citationRef(i.citationId)}) · NDT examination, API inspection, and engineering/FFS decisions remain separate responsible roles.
               </Text>
             ))
           ) : (

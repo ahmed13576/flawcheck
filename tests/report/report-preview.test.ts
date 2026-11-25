@@ -249,11 +249,16 @@ describe("FS-12 clause citation invariant (allowlist renderer)", () => {
       crackSuspect: true,
     };
     const assessed = { ...indication, ...evaluateIndication(indication) };
-    const markup = renderReport({ ...FIXTURE_SNAPSHOT, indications: [assessed] });
+    const markup = renderReport({
+      ...FIXTURE_SNAPSHOT,
+      readings: [FIXTURE_SNAPSHOT.readings[0]],
+      indications: [assessed],
+    });
 
     expect(assessed.verdict).toBe("accept");
     expect(markup).toContain("Rounded (entered as linear)");
     expect(markup).toContain("Suspected crack. Have a qualified inspector review this indication.");
+    expect(markup).toContain("Suspected cracks still require qualified inspector review.");
   });
 
   it("an all-accept session renders the single muted placeholder line", () => {
