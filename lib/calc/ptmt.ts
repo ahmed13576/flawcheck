@@ -24,6 +24,7 @@ import { criteria } from "./criteria";
 export interface IndicationResult {
   verdict: Verdict;
   detail: string;
+  qualitativeBasis: string;
   citationId: string;
 }
 
@@ -31,33 +32,60 @@ function citationForMethod(method: PtmIndication["method"]): string {
   return method === "MT" ? "asme_b31_3_344_3_2" : "asme_b31_3_344_4_2";
 }
 
+function isRelevant(indication: PtmIndication): boolean {
+  return Math.max(indication.lengthMm, indication.widthMm) > criteria.ptmt.relevance_threshold_mm;
+}
+
+export function indicationMorphology(
+  indication: Pick<PtmIndication, "lengthMm" | "widthMm">,
+): PtmIndication["morphology"] {
+  return indication.lengthMm > 3 * indication.widthMm ? "linear" : "rounded";
+}
+
+export function requiresIndicationSpacing(indication: PtmIndication): boolean {
+  return isRelevant(indication) && indicationMorphology(indication) === "rounded" &&
+    indication.count >= criteria.ptmt.limits.aligned_rounded_cluster.count_threshold;
+}
+
+export function indicationProblem(indication: PtmIndication): string | null {
+  if (![indication.lengthMm, indication.widthMm].every((dimension) => Number.isFinite(dimension) && dimension > 0)) {
+    return "Enter a positive length and width or remove this indication.";
+  }
+  if (!Number.isInteger(indication.count) || indication.count < 1) return "Enter a positive whole-number count.";
+  if (requiresIndicationSpacing(indication) && (indication.edgeSeparationMm === null || !Number.isFinite(indication.edgeSeparationMm) || indication.edgeSeparationMm < 0)) {
+    return "Enter edge separation to check this rounded group against the cluster rule.";
+  }
+  return null;
+}
+
 export function evaluateIndication(ind: PtmIndication): IndicationResult {
   const c = criteria.ptmt;
   const citationId = citationForMethod(ind.method);
   const maxDim = Math.max(ind.lengthMm, ind.widthMm);
 
-  const relevant = maxDim > c.relevance_threshold_mm; // strict > (P4 boundary)
-  if (!relevant) {
+  if (!isRelevant(ind)) {
     if (ind.crackSuspect) {
       return {
         verdict: "re_check",
         detail: "Verify crack-suspect indication with Level 2/3 inspector.",
+        qualitativeBasis: "The indication meets the non-relevance criterion, but suspected cracking requires review by a qualified inspector.",
         citationId,
       };
     }
     return {
       verdict: "accept",
       detail: `Non-relevant per relevance threshold (${c.relevance_threshold_mm} mm).`,
+      qualitativeBasis: "The indication meets the non-relevance criterion.",
       citationId,
     };
   }
 
-  const linear = ind.lengthMm > 3 * ind.widthMm; // strict > (P7a boundary)
-  if (linear) {
+  if (indicationMorphology(ind) === "linear") {
     return {
       verdict: "reject",
       detail:
         "Relevant linear indications are rejected — escalate to Level 2/3 inspector evaluation.",
+      qualitativeBasis: "The indication is relevant and fails the linear-indication rule. Refer it to a qualified inspector.",
       citationId,
     };
   }
@@ -71,6 +99,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
     return {
       verdict: "reject",
       detail: `Aligned rounded cluster: ${ind.count} indications within ${cluster.max_separation_edge_to_edge_mm} mm separation.`,
+      qualitativeBasis: "The rounded indications fail the aligned-cluster rule.",
       citationId,
     };
   }
@@ -80,6 +109,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
     return {
       verdict: "reject",
       detail: `Rounded indication exceeds ${c.limits.max_rounded_dimension_mm.toFixed(1)} mm limit.`,
+      qualitativeBasis: "The relevant rounded indication exceeds the size limit.",
       citationId,
     };
   }
@@ -87,6 +117,7 @@ export function evaluateIndication(ind: PtmIndication): IndicationResult {
   return {
     verdict: "accept",
     detail: "Relevant rounded within limit.",
+    qualitativeBasis: "The relevant rounded indication is within the applicable limits.",
     citationId,
   };
 }

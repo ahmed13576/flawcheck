@@ -4,7 +4,7 @@ FlawCheck turns ultrasonic thickness data and PT/MT notes into a deterministic N
 
 Built for the [Nebius x NVIDIA Global AI Hackathon](https://devpost.com/hackathons), Best Apps and Agents track.
 
-![tests](https://img.shields.io/badge/tests-749%20passing-brightgreen?style=flat-square) ![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square) ![next](https://img.shields.io/badge/Next.js-16-black?style=flat-square) ![stack](https://img.shields.io/badge/NVIDIA-Nemotron%203.5%20Super%20VL-76b900?style=flat-square)
+![tests](https://img.shields.io/badge/tests-795%20passing-brightgreen?style=flat-square) ![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square) ![next](https://img.shields.io/badge/Next.js-16-black?style=flat-square) ![stack](https://img.shields.io/badge/NVIDIA-Nemotron%203.5%20Super%20VL-76b900?style=flat-square)
 
 > **The invariant:** TypeScript computes every engineering number and verdict. The model never touches arithmetic. Each verdict is deterministic, each citation is renderer-locked, and each report is stamped as an engineering aid rather than a certification or a final approval.
 
@@ -14,11 +14,13 @@ Built for the [Nebius x NVIDIA Global AI Hackathon](https://devpost.com/hackatho
 |---|---|---|
 | 1 | Ingest | Upload an ultrasonic thickness CSV, or load the bundled Zenodo sample |
 | 2 | Review | Confirm column mapping, component metadata and PT/MT notes |
-| 3 | Evaluate | Pure TypeScript computes t-required, corrosion rates, remaining life and FAIL / RE-CHECK / ACCEPT against ASME B31.3, API 570 and API 574 |
+| 3 | Evaluate | Pure TypeScript computes t-required, corrosion rates, remaining life and FAIL / RE-CHECK / ACCEPT against ASME B31.3, API 570 and API 574. The results workspace opens ten analytics spreads over the same values |
 | 4 | Reason | Nemotron 3.5 Super VL streams a clause-cited narrative around the precomputed values; every citation resolves through a renderer-locked allowlist |
 | 5 | Report | Download a PDF and a canonical CSV, with the audit trail, inspector sign-off, SHA-256 register seal and limitations notice |
 
 Reasoning panes load when you open them. If extraction is still running, the app shows a waiting message instead of sending the request, and the narrative starts automatically once extraction finishes. Panes that already loaded stay cached, closing a row never starts a new request, and returning from the report keeps the extracted context and the narratives already loaded.
+
+The results workspace uses a print-style Folio shell. Ten spreads cover the executive summary, component breakdown, baseline versus latest wall, verdict volume, wall-loss timeline, limiting fan, heatmap, flags, correlation and the searchable register. Press G for the layout grid, J and K to move between spreads, and open the control panel for seven contrast-checked themes. The report preview reuses the same sign-off and export path as the direct `/report` page.
 
 ## Run it locally
 
@@ -31,6 +33,8 @@ npm install
 cp .env.example .env.local   # set NEBIUS_API_KEY for live inference
 npm run dev                  # http://localhost:3000
 ```
+
+If the development server is unavailable on your machine, use the production server instead: `npm run build` then `npm start`.
 
 On the landing page, **Explore a sample inspection** runs a one-click demo over 420 readings from the WBT-S6 tank section. **Load full register (scale demo)** runs the complete 4,912-reading register.
 
@@ -101,10 +105,10 @@ After an evaluation, the report screen asks Tavily once for code-edition and err
 
 | Gate | Command | Result |
 |---|---|---|
-| Unit and integration | `npm test` | 749 passed, 5 skipped (hermetic, no network, key-independent) |
+| Unit and integration | `npm test` | 795 passed, 5 skipped (hermetic, no network, key-independent) |
 | Strict TypeScript | `npm run typecheck` | clean |
 | Lint | `npm run lint` | 0 errors |
-| Production build | `npm run build` | 11 routes |
+| Production build | `npm run build` | 12 routes |
 | Report artifacts | `npm run generate:wbt-s6-report` then `python scripts/verify_pdf.py` | 3 pages, seal matches the canonical CSV |
 
 Live model tests sit behind a gate and need a key:

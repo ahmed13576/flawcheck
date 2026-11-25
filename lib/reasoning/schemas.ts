@@ -13,7 +13,16 @@
  * add ExtractionRequestSchema to this file; these exports are final.
  */
 import { z } from "zod";
-import { ALL_READING_FLAGS, type ReadingResult, type ReadingFlag, type Verdict } from "@/lib/ingest/session";
+import {
+  ALL_READING_FLAGS,
+  MAX_NOTES_LENGTH,
+  MAX_POINT_ID_LENGTH,
+  MAX_PTMT_INDICATIONS,
+  MAX_READING_ID_LENGTH,
+  type ReadingResult,
+  type ReadingFlag,
+  type Verdict,
+} from "@/lib/ingest/session";
 
 /* ------------------------------------------------------------------ */
 /* Reading / indication / metadata mirrors (field-for-field, hand-     */
@@ -25,10 +34,10 @@ const VerdictSchema = z.enum(["accept", "re_check", "reject"]);
 const ReadingFlagSchema = z.enum(ALL_READING_FLAGS);
 
 const ReadingResultSchema = z.object({
-  readingId: z.string().min(1),
-  location: z.string().min(1),
-  cml: z.string().min(1).optional(),
-  date: z.string().min(1),
+  readingId: z.string().min(1).max(MAX_READING_ID_LENGTH),
+  location: z.string().min(1).max(300),
+  cml: z.string().min(1).max(MAX_POINT_ID_LENGTH).optional(),
+  date: z.string().min(1).max(64),
   tActualMm: z.number(),
   tPressureMm: z.number(),
   tStructuralMm: z.number(),
@@ -40,18 +49,18 @@ const ReadingResultSchema = z.object({
   crGoverningMmYr: z.number().nullable(),
   rlYears: z.number().nullable(),
   nextInspection: z
-    .object({ date: z.string().min(1), intervalYears: z.number() })
+    .object({ date: z.string().min(1).max(64), intervalYears: z.number() })
     .nullable(),
-  flags: z.array(ReadingFlagSchema),
+  flags: z.array(ReadingFlagSchema).max(10),
   outlier: z
     .object({ z: z.number(), median: z.number(), mad: z.number() })
     .optional(),
   verdict: VerdictSchema,
-  citations: z.array(z.string().min(1)),
+  citations: z.array(z.string().min(1).max(100)).max(20),
 });
 
 const PtmIndicationResultSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).max(100),
   method: z.enum(["PT", "MT"]),
   morphology: z.enum(["linear", "rounded"]),
   lengthMm: z.number(),
@@ -59,10 +68,10 @@ const PtmIndicationResultSchema = z.object({
   count: z.number(),
   edgeSeparationMm: z.number().nullable(),
   crackSuspect: z.boolean(),
-  description: z.string().optional(),
+  description: z.string().max(1000).optional(),
   verdict: VerdictSchema,
-  detail: z.string().min(1),
-  citationId: z.string().min(1),
+  detail: z.string().min(1).max(1000),
+  citationId: z.string().min(1).max(100),
 });
 
 const MetadataSliceSchema = z.object({
@@ -134,7 +143,7 @@ export const NarrativeRequestSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("cml"),
-      evaluatedAt: z.string().min(1),
+      evaluatedAt: z.string().min(1).max(100),
       reading: ReadingResultSchema,
       metadata: MetadataSliceSchema,
       extraction: ExtractionResultSchema.nullable(),
@@ -144,7 +153,7 @@ export const NarrativeRequestSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("ptmt"),
-      evaluatedAt: z.string().min(1),
+      evaluatedAt: z.string().min(1).max(100),
       indication: PtmIndicationResultSchema,
     })
     .strict(),
@@ -161,16 +170,19 @@ export const PopulationDigestSchema = z.object({
   reCheck: z.number().int(),
   fail: z.number().int(),
   dateRange: z
-    .object({ from: z.string(), to: z.string() })
+    .object({ from: z.string().max(64), to: z.string().max(64) })
     .nullable(),
-  units: z.object({ csvThickness: z.string(), metadata: z.string() }),
+  units: z.object({
+    csvThickness: z.string().max(16),
+    metadata: z.string().max(16),
+  }),
 });
 
 export const ExtractionRequestSchema = z
   .object({
     metadata: MetadataSliceSchema,
-    notes: z.string(),
-    indications: z.array(PtmIndicationResultSchema),
+    notes: z.string().max(MAX_NOTES_LENGTH),
+    indications: z.array(PtmIndicationResultSchema).max(MAX_PTMT_INDICATIONS),
     populationDigest: PopulationDigestSchema,
   })
   .strict();
@@ -192,10 +204,11 @@ export interface ExtractionResponse {
 /**
  * LLM availability gate — SINGLE definition (03-02; the narrative route
  * re-exports it for its 03-01 tests): true when the explicit kill-switch is
- * set OR no API key is configured. Naming per 03-RESEARCH assumption A4
- * (FLAWCHECK_DISABLE_LLM).
+ * set OR the routing config is incomplete. A key without both model IDs must
+ * take the deterministic fallback instead of reaching a provider call that
+ * would 502. Naming per 03-RESEARCH assumption A4 (FLAWCHECK_DISABLE_LLM).
  */
-function isPlaceholderEnv(value: string | undefined): boolean {
+export function isPlaceholderEnv(value: string | undefined): boolean {
   if (!value) return true;
   const normalized = value.trim().toUpperCase();
   return normalized === "" || normalized.startsWith("REPLACE_WITH_") || normalized.includes("PLACEHOLDER") || normalized.includes("YOUR-") || normalized.includes("YOUR_");
@@ -203,7 +216,13 @@ function isPlaceholderEnv(value: string | undefined): boolean {
 
 export function isLlmDisabled(): boolean {
   const kill = process.env.FLAWCHECK_DISABLE_LLM;
-  return kill === "1" || kill === "true" || isPlaceholderEnv(process.env.NEBIUS_API_KEY);
+  return (
+    kill === "1" ||
+    kill === "true" ||
+    isPlaceholderEnv(process.env.NEBIUS_API_KEY) ||
+    isPlaceholderEnv(process.env.NEBIUS_MODEL_REASONING) ||
+    isPlaceholderEnv(process.env.NEBIUS_MODEL_EXTRACTION)
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -228,7 +247,7 @@ export const NarrativeFrameSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("fallback"),
     fallback: z.string().min(1),
-    reason: z.literal("llm_disabled"),
+    reason: z.enum(["llm_disabled", "insufficient_history"]),
   }),
   z.object({ type: z.literal("error"), message: z.string().min(1) }),
 ]);

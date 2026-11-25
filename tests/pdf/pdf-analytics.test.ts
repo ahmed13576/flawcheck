@@ -295,7 +295,7 @@ describe("PDF vector tree (PDF-01/PDF-02/PDF-03)", () => {
 
 describe("clause/threshold reference block (Phase 09, pure)", () => {
   it("states each governing rule ONCE with a citation composed from citations.json", () => {
-    const lines = buildClauseReferenceLines(METADATA);
+    const lines = buildClauseReferenceLines(METADATA.tStructural, METADATA.gaugeUncertainty);
     expect(lines.map((l) => l.rule)).toEqual([
       "Required thickness",
       "Verdict bands",
@@ -316,16 +316,21 @@ describe("clause/threshold reference block (Phase 09, pure)", () => {
   it("derives verdict-band boundaries from the evaluation's OWN metadata, never a demo literal", () => {
     // This fixture's tStructural is 6.35 (not the WBT-S6 demo 19.85), so the
     // block must print 6.35/6.45 — a hardcoded demo literal would be wrong here.
-    const bands = buildClauseReferenceLines(METADATA)[1].text;
+    const bands = buildClauseReferenceLines(METADATA.tStructural, METADATA.gaugeUncertainty)[1].text;
     expect(bands).toContain("FAIL below 6.35 mm");
     expect(bands).toContain("RE-CHECK 6.35 through 6.45 mm inclusive");
-    expect(bands).toContain("ACCEPT only above 6.45 mm");
+    expect(bands).toContain("ACCEPT only above 6.45 mm with no active anomaly. An active anomaly moves an otherwise acceptable reading to RE-CHECK.");
     expect(bands).not.toContain("19.85");
     expect(bands).not.toContain("19.95");
   });
 
+  it("preserves boundary precision used by the engine", () => {
+    const bands = buildClauseReferenceLines(6.350001, 0.1)[1].text;
+    expect(bands).toContain("FAIL below 6.350001 mm; RE-CHECK 6.350001 through 6.450001 mm");
+  });
+
   it("carries the criteria thresholds and the remaining-life clamp, not JSX literals", () => {
-    const lines = buildClauseReferenceLines(METADATA);
+    const lines = buildClauseReferenceLines(METADATA.tStructural, METADATA.gaugeUncertainty);
     // ut-criteria.json corrosion_rate_validation: minimum_short_term_interval_
     // years 0.25 and gauge_deadband_mm 0.1 — pinned as literals per the
     // Phase-8 anti-self-reference rule.
@@ -334,5 +339,17 @@ describe("clause/threshold reference block (Phase 09, pure)", () => {
     expect(lines[3].text).toContain("RL = (t_actual - t_required) / CR_governing");
     expect(lines[3].text).toContain("clamped to 0.0 yr");
     expect(lines[3].text).toContain("N/A");
+  });
+
+  it("uses computed pressure-governing thickness and canonical uncertainty on both PDF pages", () => {
+    const candidate = snapshot([reading({ tPressureMm: 7.5, tStructuralMm: 6.35, tRequiredMm: 7.5, tActualMm: 7.55 })]);
+    candidate.units.metadata = "in";
+    candidate.metadata = {
+      ...METADATA, od: METADATA.od / 25.4, tNominal: METADATA.tNominal / 25.4,
+      tStructural: METADATA.tStructural / 25.4, gaugeUncertainty: 0.1 / 25.4,
+    };
+    const text = collectText(buildPdfDocument(candidate, null)).join(" ");
+    expect(text.match(/FAIL below 7\.50 mm; RE-CHECK 7\.50 through 7\.60 mm/g)).toHaveLength(2);
+    expect(text).toContain(METADATA.od.toFixed(1));
   });
 });

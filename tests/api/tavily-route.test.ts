@@ -30,8 +30,8 @@ describe("GET /api/tavily — post-acceptance code-edition lookup", () => {
     expect(oversized.status).toBe(400);
   });
 
-  it("degrades to results:null with no TAVILY_API_KEY — never fetches, never throws", async () => {
-    vi.stubEnv("TAVILY_API_KEY", "");
+  it.each(["", "REPLACE_WITH_CUSTOMER_SUPPLIED_TAVILY_API_KEY"])("does not fetch with an absent or placeholder key: %s", async (key) => {
+    vi.stubEnv("TAVILY_API_KEY", key);
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const res = await GET(getReq("ASME B31.3-2024", "2026-10-07T01:00:00Z"));

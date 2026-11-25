@@ -11,18 +11,15 @@
  * the render date). Every numeric cell goes through lib/wizard/format
  * (formatFixed: null/non-finite renders "—" — never Infinity/NaN). Verdict
  * TEXT reuses the repo's ACCEPT/RE-CHECK/FAIL strings via verdictLabel().
- *
- * Generation is gated to Phase 4 (locked decision): Download PDF / Print
- * report render DISABLED, zero PDF generation, zero print CSS.
  */
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
-import { formatFixed, formatFlagLabel } from "@/lib/wizard/format";
+import { CRACK_SUSPECT_REVIEW_COPY, formatFixed, formatFlagLabel, formatIndicationMorphology } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import type { ReadingResult, Verdict } from "@/lib/ingest/session";
-import type { ReportSnapshot, ReportSignOff } from "@/lib/report/session-snapshot";
+import { isSignOffComplete, type ReportSnapshot, type ReportSignOff } from "@/lib/report/session-snapshot";
 import type { ReportAudit } from "@/lib/report/audit";
-import { REPORT_UNIT_ASSUMPTION_COPY } from "@/lib/report/content";
+import { ASSESSMENT_SCOPE_COPY, ENTERED_SIGN_OFF_COPY, FROZEN_FULL_BENCHMARK_COPY, governingRateForDisplay, REPORT_UNIT_ASSUMPTION_COPY, SAVED_REPORT_COPY, UNKNOWN_RATE_COPY } from "@/lib/report/content";
 // 04-01: the pure presentation derivations moved to the shared content seam
 // (lib/report/content.ts — one source of truth, two renderers: this HTML
 // document and the plan 04-02 server PDF renderer). Re-exported here so the
@@ -66,23 +63,12 @@ const TODAY = new Date().toISOString().slice(0, 10);
 
 /** Empty sign-off base for controlled-field merges. */
 const EMPTY_SIGN_OFF: ReportSignOff = { name: "", certification: "", date: "", signature: "" };
-
-/**
- * 04-03 sign-off gate — deliberately ALL FOUR fields (UI-SPEC region 2;
- * UI-52's three-field condition is implied by it — do not "fix" to three).
- * Exported pure for the node test-suite.
- */
-export function isSignOffComplete(
-  signOff: ReportSignOff | null | undefined,
-): boolean {
-  if (!signOff) return false;
-  return (
-    signOff.name.trim().length > 0 &&
-    signOff.certification.trim().length > 0 &&
-    signOff.date.trim().length > 0 &&
-    signOff.signature.trim().length > 0
-  );
-}
+const PRINT_SIGN_OFF_FIELDS = [
+  ["name", "Name"],
+  ["certification", "Certification"],
+  ["date", "Date"],
+  ["signature", "Signature"],
+] as const;
 
 export function ReportDocument({
   snapshot,
@@ -99,6 +85,8 @@ export function ReportDocument({
   pdfError = null,
   csvPending = false,
   csvError = null,
+  exportEnabled = true,
+  focusHeading = false,
   variant = "preview",
 }: {
   snapshot: ReportSnapshot;
@@ -118,11 +106,13 @@ export function ReportDocument({
   pdfError?: string | null;
   csvPending?: boolean;
   csvError?: string | null;
+  exportEnabled?: boolean;
+  focusHeading?: boolean;
   /** "print" omits the preview banner + action footer (browser supplies chrome). */
   variant?: "preview" | "print";
 }) {
   const generated = dateOnly(generatedAt ?? new Date().toISOString());
-  const gateOpen = isSignOffComplete(signOff);
+  const gateOpen = exportEnabled && isSignOffComplete(signOff);
   const signOffName = signOff?.name ?? "";
   const unit = snapshot.units.metadata;
   const conclusions = buildConclusions(snapshot);
@@ -149,14 +139,18 @@ export function ReportDocument({
       {/* Top banner — on the dark chrome, per the mock. */}
       {variant === "preview" ? (
         <section
-          className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-primary"
+          className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-primary print:hidden"
           aria-label="Report preview ready"
         >
           <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium">Report ready</p>
+            <p className="text-sm font-medium">
+              {!exportEnabled ? "Saved report" : gateOpen ? "Sign-off recorded" : "Draft report"}
+            </p>
             <p className="text-xs text-muted-foreground">
-              Sign off to enable PDF export and printing.
+              {!exportEnabled ? SAVED_REPORT_COPY : gateOpen
+                ? "Download the PDF or CSV, or print the report."
+                : "You can print a draft now. Complete all four sign-off fields to download the PDF or CSV here."}
             </p>
           </div>
         </section>
@@ -166,21 +160,21 @@ export function ReportDocument({
       <article
         data-appearance="light"
         aria-label="Printable inspection report"
-        className="flex flex-col gap-6 rounded-xl border border-border bg-background p-8 text-foreground shadow-[0px_18px_45px_rgba(0,_0,_0,_0.28)]"
+        className="report-paper flex min-w-0 flex-col gap-6 rounded-xl border border-border bg-background p-4 text-foreground shadow-[0px_18px_45px_rgba(0,_0,_0,_0.28)] sm:p-8 print:block print:space-y-4 print:border-0 print:p-0 print:shadow-none"
       >
         <header className="flex flex-col gap-4 border-b border-border pb-5">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3">
               <span className="size-3 rounded-full bg-accept" aria-hidden="true" />
-              <h1 className="text-2xl font-semibold tracking-tight">
+              <h1 tabIndex={focusHeading ? -1 : undefined} data-screen-heading={focusHeading ? true : undefined} className="text-2xl font-semibold tracking-tight">
                 FlawCheck Inspection Report
               </h1>
             </div>
-            <span className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] uppercase tracking-wide ${gateOpen ? "border-accept/40 bg-card text-accept" : "border-recheck/40 bg-card text-recheck"}`}>
-              {gateOpen ? `SIGNED OFF — ${signOffName}` : "Pending inspector sign-off"}
+            <span className={`max-w-full break-words rounded-xl border px-3 py-1.5 text-[11px] uppercase tracking-wide ${gateOpen ? "border-accept/40 bg-card text-accept" : "border-recheck/40 bg-card text-recheck"}`}>
+              {!exportEnabled ? "Saved preview only" : gateOpen ? `Sign-off entered by ${signOffName}` : "Draft · Pending inspector sign-off"}
             </span>
           </div>
-          <div className="grid grid-cols-4 gap-4 font-mono text-xs text-muted-foreground">
+          <div className="grid grid-cols-2 gap-4 break-words font-mono text-xs text-muted-foreground sm:grid-cols-4">
             <div>
               <span className="block text-[10px] uppercase tracking-wide">Generated</span>
               <span>{generated}</span>
@@ -204,6 +198,8 @@ export function ReportDocument({
               snapshot.units.metadata,
             )}
           </p>
+          <p className="border border-border bg-card p-3 text-sm">{ASSESSMENT_SCOPE_COPY} {UNKNOWN_RATE_COPY}</p>
+          <p className="border-2 border-border bg-card p-3 text-sm">{FROZEN_FULL_BENCHMARK_COPY}</p>
         </header>
 
         <section className="flex flex-col gap-4 border-b border-border pb-6">
@@ -237,9 +233,10 @@ export function ReportDocument({
         </section>
 
         {/* Inspector sign-off prominently located near the top for accessible workflow */}
-        <section className="flex flex-col gap-4 border-b border-border pb-6">
+        <section className="flex flex-col gap-4 border-b border-border pb-6 print:break-inside-avoid">
           <h2 className="text-xl font-semibold tracking-tight">Inspector sign-off</h2>
-          <div className="grid gap-4">
+          <p className="text-sm text-muted-foreground">{ENTERED_SIGN_OFF_COPY}</p>
+          <fieldset disabled={!exportEnabled} className="grid min-w-0 gap-4 print:hidden">
             <div className="flex flex-col gap-2">
               <label htmlFor="inspector-name" className="text-xs">
                 Name <span aria-hidden="true" className="text-destructive">*</span>
@@ -248,6 +245,7 @@ export function ReportDocument({
               <input
                 id="inspector-name"
                 placeholder="Full name"
+                maxLength={200}
                 value={signOff?.name ?? ""}
                 onChange={(e) =>
                   onSignOffChange?.({ ...(signOff ?? EMPTY_SIGN_OFF), name: e.target.value })
@@ -263,6 +261,7 @@ export function ReportDocument({
               <input
                 id="certification"
                 placeholder="Certification or license"
+                maxLength={200}
                 value={signOff?.certification ?? ""}
                 onChange={(e) =>
                   onSignOffChange?.({ ...(signOff ?? EMPTY_SIGN_OFF), certification: e.target.value })
@@ -295,6 +294,7 @@ export function ReportDocument({
                 id="signoff-signature"
                 placeholder="Sign after reviewing the findings."
                 rows={2}
+                maxLength={200}
                 value={signOff?.signature ?? ""}
                 onChange={(e) =>
                   onSignOffChange?.({ ...(signOff ?? EMPTY_SIGN_OFF), signature: e.target.value })
@@ -302,10 +302,18 @@ export function ReportDocument({
                 className="rounded-lg border border-input bg-card px-3 py-2 outline-none"
               />
             </div>
-          </div>
+          </fieldset>
+          <dl className="hidden grid-cols-2 gap-x-4 gap-y-2 text-sm print:grid">
+            {PRINT_SIGN_OFF_FIELDS.map(([field, label]) => (
+              <div key={field} className="min-w-0">
+                <dt className="font-medium">{label}</dt>
+                <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{signOff?.[field].trim() || "—"}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
-        <section className="flex flex-col gap-3 border-b border-border pb-6">
+        <section className="flex flex-col gap-3 border-b border-border pb-6 print:block print:space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold tracking-tight">CML measurements</h2>
             {totalReadings > REPORT_PAGE_SIZE && (
@@ -314,8 +322,13 @@ export function ReportDocument({
               </span>
             )}
           </div>
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full table-fixed text-left text-xs">
+          {variant === "preview" && totalReadings > REPORT_PAGE_SIZE && (
+            <p className="text-xs text-muted-foreground">
+              The browser prints this page of measurements. Download the PDF or CSV for the complete inspection-point register.
+            </p>
+          )}
+          <div tabIndex={0} role="region" aria-label="Measurements table" className="overflow-x-auto rounded-lg border border-border print:overflow-visible">
+            <table className="w-full min-w-[42rem] table-fixed text-left text-xs print:min-w-0">
               <thead className="bg-card text-muted-foreground">
                 <tr>
                   <th className={PAPER_TH} scope="col">CML / Location</th>
@@ -324,17 +337,17 @@ export function ReportDocument({
                   <th className={PAPER_TH} scope="col">CR gov.</th>
                   <th className={PAPER_TH} scope="col">RL</th>
                   <th className={PAPER_TH} scope="col">Next inspection</th>
-                  <th className={PAPER_TH} scope="col">Flags</th>
+                  <th className={`${PAPER_TH} print:w-[18%]`} scope="col">Flags</th>
                   <th className={PAPER_TH} scope="col">Verdict</th>
                 </tr>
               </thead>
               <tbody className="font-mono">
                 {pageReadings.map((reading) => (
-                  <tr key={reading.readingId} className="border-t border-border">
-                    <td className={`${PAPER_TD} font-sans`}>{cmlName(reading)}</td>
+                  <tr key={reading.readingId} className="border-t border-border print:break-inside-avoid">
+                    <td className={`${PAPER_TD} font-sans [overflow-wrap:anywhere]`}>{cmlName(reading)}</td>
                     <td className={PAPER_TD}>{formatFixed(reading.tActualMm, 2)}</td>
                     <td className={PAPER_TD}>{formatFixed(reading.tRequiredMm, 2)}</td>
-                    <td className={PAPER_TD}>{formatFixed(reading.crGoverningMmYr, 3)}</td>
+                    <td className={PAPER_TD} title={governingRateForDisplay(reading.crGoverningMmYr) === null ? UNKNOWN_RATE_COPY : undefined}>{formatFixed(governingRateForDisplay(reading.crGoverningMmYr), 3)}</td>
                     <td className={PAPER_TD}>
                       {reading.rlYears === null
                         ? "—"
@@ -358,7 +371,7 @@ export function ReportDocument({
                         "—"
                       )}
                     </td>
-                    <td className={`${PAPER_TD} font-sans`}>
+                    <td className={`${PAPER_TD} font-sans print:[overflow-wrap:anywhere]`}>
                       {reading.flags.length === 0
                         ? "—"
                         : reading.flags
@@ -405,12 +418,12 @@ export function ReportDocument({
               No PT/MT indications recorded for this evaluation.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-border">
+            <div className="overflow-x-auto rounded-lg border border-border print:overflow-visible">
               <table className="w-full text-left text-sm">
                 <thead className="bg-card text-xs text-muted-foreground">
                   <tr>
                     <th className={PAPER_TH} scope="col">Method</th>
-                    <th className={PAPER_TH} scope="col">Morphology</th>
+                    <th className={PAPER_TH} scope="col">Assessed shape</th>
                     <th className={PAPER_TH} scope="col">Dimensions</th>
                     <th className={PAPER_TH} scope="col">Verdict</th>
                     <th className={PAPER_TH} scope="col">Clause reference</th>
@@ -418,13 +431,16 @@ export function ReportDocument({
                 </thead>
                 <tbody>
                   {snapshot.indications.map((indication) => (
-                    <tr key={indication.id} className="border-t border-border">
+                    <tr key={indication.id} className="border-t border-border print:break-inside-avoid">
                       <td className={PAPER_TD}>{indication.method}</td>
                       <td className={PAPER_TD}>
-                        {indication.morphology === "linear" ? "Linear" : "Rounded"}
+                        {formatIndicationMorphology(indication)}
                       </td>
                       <td className={`${PAPER_TD} font-mono`}>
                         {`${formatFixed(indication.lengthMm, 1)} × ${formatFixed(indication.widthMm, 1)} mm`}
+                        {indication.crackSuspect && (
+                          <p className="mt-1 max-w-44 font-sans">{CRACK_SUSPECT_REVIEW_COPY}</p>
+                        )}
                       </td>
                       <td className={`${PAPER_TD} font-semibold ${verdictTextClass(indication.verdict)}`}>
                         {verdictLabel(indication.verdict)}
@@ -443,14 +459,16 @@ export function ReportDocument({
           <h2 className="text-xl font-semibold tracking-tight">Clause-cited conclusions</h2>
           {conclusions.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              All readings and indications accept — no clause-cited exceptions in this evaluation.
+              {snapshot.indications.some((indication) => indication.crackSuspect)
+                ? "All calculated checks meet the criteria. Suspected cracks still require qualified inspector review."
+                : "All readings and indications accept — no clause-cited exceptions in this evaluation."}
             </p>
           ) : (
-            <ol className="flex list-decimal flex-col gap-3 pl-6 text-sm leading-6">
+            <ol className="flex list-decimal flex-col gap-3 pl-6 text-sm leading-6 print:block print:space-y-1 print:pl-14 print:leading-snug">
               {conclusions.map((line, i) => (
                 <li
                   key={`${i}-${line.citationId ?? "nocite"}`}
-                  className="rounded-sm border-l-2 border-l-primary border-y border-r border-y-primary/40 border-r-primary/40 bg-card px-4 py-3"
+                  className="rounded-sm border-l-2 border-l-primary border-y border-r border-y-primary/40 border-r-primary/40 bg-card px-4 py-3 print:break-inside-avoid print:border-0 print:px-0 print:py-0"
                 >
                   {line.text}
                   {line.citationId && (
@@ -468,7 +486,7 @@ export function ReportDocument({
             {VERDICT_GLOSSARY_ORDER.map((verdict) => {
               const entry = VERDICT_GLOSSARY[verdict];
               return (
-                <div key={verdict} className="flex flex-col gap-0.5">
+                <div key={verdict} className="flex flex-col gap-0.5 print:break-inside-avoid">
                   <p className="text-xs">
                     <span className="font-semibold">{verdictLabel(verdict)}</span>
                     <span className="text-muted-foreground">{` — ${entry.plain}`}</span>
@@ -546,7 +564,7 @@ export function ReportDocument({
 
       {/* Action footer — omitted in print variant (browser supplies chrome). */}
       {variant === "preview" ? (
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
         <button
           type="button"
           onClick={onBack}
@@ -554,7 +572,7 @@ export function ReportDocument({
         >
           Back to results
         </button>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {pdfError ? (
             <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {pdfError}
@@ -572,7 +590,7 @@ export function ReportDocument({
             onClick={onDownloadPdf}
             className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Download PDF
+            {pdfPending ? "Preparing PDF…" : pdfError ? "Retry PDF download" : "Download PDF"}
           </button>
           <button
             type="button"
@@ -581,18 +599,19 @@ export function ReportDocument({
             onClick={onDownloadCsv}
             className="h-10 rounded-lg border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Download CSV
+            {csvPending ? "Preparing CSV…" : csvError ? "Retry CSV download" : "Download CSV"}
           </button>
           <button
             type="button"
+            disabled={!exportEnabled || !onPrint}
             onClick={onPrint}
-            className="h-10 rounded-lg border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-secondary/80"
+            className="h-10 rounded-lg border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Print report
           </button>
-          {!gateOpen ? (
+          {exportEnabled && !gateOpen ? (
             <span className="text-xs text-muted-foreground">
-              Available after inspector sign-off
+              PDF and CSV downloads are available after inspector sign-off.
             </span>
           ) : null}
         </div>

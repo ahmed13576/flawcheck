@@ -8,6 +8,7 @@
  * defensive shape check — sessionStorage can hold anything — and returns null
  * on absent/corrupt payloads.
  */
+import { parseIsoUtc } from "@/lib/calc/dates";
 import type {
   ComponentMetadata,
   EvaluationResults,
@@ -29,6 +30,17 @@ export interface ReportSignOff {
   certification: string;
   date: string;
   signature: string;
+}
+
+/** Require the four entered fields and a real calendar date before exporting. */
+export function isSignOffComplete(signOff: ReportSignOff | null | undefined): boolean {
+  return Boolean(
+    signOff &&
+    signOff.name.trim() &&
+    signOff.certification.trim() &&
+    parseIsoUtc(signOff.date.trim()) &&
+    signOff.signature.trim()
+  );
 }
 
 export interface ReportSnapshot {
@@ -64,14 +76,13 @@ function parseSnapshot(raw: unknown): ReportSnapshot | null {
     if (typeof summary[key] !== "number" || !Number.isFinite(summary[key])) return null;
   }
   if (!Array.isArray(readings) || !Array.isArray(indications)) return null;
-  // 04-01: signOff — keep only when all four fields are non-empty strings;
-  // anything else (missing key, null, wrong type, empty field) DEGRADES to
-  // absent while the rest of the snapshot stays valid. Never throws.
+  // Preserve form edits on this evaluation. Export still requires all four
+  // fields to be complete in the UI and at the PDF route.
   const rawSignOff = raw.signOff;
   if (isRecord(rawSignOff)) {
     const { name, certification, date, signature } = rawSignOff;
     const fields = [name, certification, date, signature];
-    if (fields.every((f) => typeof f === "string" && f.length > 0)) {
+    if (fields.every((f) => typeof f === "string")) {
       return {
         evaluatedAt,
         sourceName,
@@ -133,22 +144,49 @@ export function buildReportSnapshot(
   };
 }
 
-export function writeReportSnapshot(snapshot: ReportSnapshot): void {
-  if (typeof sessionStorage === "undefined") return; // SSR/node safety: no-op
+let unsavedSnapshot: ReportSnapshot | null = null;
+
+export function writeReportSnapshot(snapshot: ReportSnapshot): boolean {
+  if (typeof window === "undefined" && typeof sessionStorage === "undefined") return false;
   try {
     sessionStorage.setItem(REPORT_SNAPSHOT_KEY, JSON.stringify(snapshot));
+    unsavedSnapshot = null;
+    return true;
   } catch {
-    // Storage full/unavailable: session-only convenience, never a failure.
+    // Keep the latest report and its sign-off available inside the open app.
+    unsavedSnapshot = snapshot;
+    return false;
   }
 }
 
+/** A report-only restore has no raw input to support current exports. */
+export function buildCurrentReportSnapshot(session: EvaluationSession, evaluatedAt: string | null): ReportSnapshot | null {
+  return session.rows.length > 0 && evaluatedAt ? buildReportSnapshot(session, evaluatedAt) : null;
+}
+
 export function readReportSnapshot(): ReportSnapshot | null {
-  if (typeof sessionStorage === "undefined") return null; // SSR/node safety
+  if (unsavedSnapshot) return unsavedSnapshot;
   try {
+    if (typeof sessionStorage === "undefined") return null;
     const raw = sessionStorage.getItem(REPORT_SNAPSHOT_KEY);
     if (raw === null) return null;
     return parseSnapshot(JSON.parse(raw));
   } catch {
     return null; // corrupt payload or storage error → the route redirects home
   }
+}
+
+export function matchesReportEvaluation(saved: ReportSnapshot | null, current: ReportSnapshot | null): boolean {
+  if (!saved || !current || saved.evaluatedAt !== current.evaluatedAt) return false;
+  // A compact demo can be recomputed after the app changes. Its sign-off only
+  // applies when the report contents still match the saved evaluation.
+  return JSON.stringify({ ...saved, signOff: undefined }) === JSON.stringify({ ...current, signOff: undefined });
+}
+
+export function rememberReportSnapshot(current: ReportSnapshot): boolean {
+  const saved = readReportSnapshot();
+  if (saved && matchesReportEvaluation(saved, current)) {
+    return unsavedSnapshot === null || writeReportSnapshot(saved);
+  }
+  return writeReportSnapshot(current);
 }

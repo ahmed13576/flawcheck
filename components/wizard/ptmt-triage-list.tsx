@@ -29,6 +29,8 @@ import {
 } from "@/hooks/use-narrative-stream";
 import type { NarrativeRequest } from "@/lib/reasoning/schemas";
 import { criteria } from "@/lib/calc/criteria";
+import { indicationMorphology } from "@/lib/calc/ptmt";
+import { CRACK_SUSPECT_REVIEW_COPY } from "@/lib/wizard/format";
 
 function clauseRefForMethod(method: "PT" | "MT"): string {
   return method === "MT" ? "ASME B31.3 §344.3.2" : "ASME B31.3 §344.4.2";
@@ -47,8 +49,7 @@ export function dimensionsLine(
   ind: Pick<PtmIndicationResult, "morphology" | "lengthMm" | "widthMm">,
 ): string {
   const dims = `L ${ind.lengthMm.toFixed(1)} × W ${ind.widthMm.toFixed(1)} mm`;
-  const derived: "linear" | "rounded" =
-    ind.lengthMm > 3 * ind.widthMm ? "linear" : "rounded"; // strict > (P7a boundary)
+  const derived = indicationMorphology(ind);
   if (ind.morphology === derived) {
     const morphology = derived === "linear" ? "Linear" : "Rounded";
     return `${morphology} indication ${dims}`;
@@ -145,6 +146,9 @@ export function PtmtTriageList({
                 <span className="text-sm text-muted-foreground">{dimensionsLine(indication)}</span>
               </div>
               <p className="text-sm text-muted-foreground">{indication.detail}</p>
+              {indication.crackSuspect && (
+                <p className="text-sm font-medium">{CRACK_SUSPECT_REVIEW_COPY}</p>
+              )}
               <p className="font-mono text-xs text-muted-foreground">
                 {clauseRefForMethod(indication.method)}
               </p>

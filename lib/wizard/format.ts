@@ -5,7 +5,18 @@
  * never reach the DOM (a non-finite leak degrades to '—' instead, asserted by
  * the render-scan in tests/wizard/results.test.ts).
  */
-import type { ReadingResult } from "@/lib/ingest/session";
+import { indicationMorphology } from "@/lib/calc/ptmt";
+import type { PtmIndication, ReadingResult } from "@/lib/ingest/session";
+
+export const CRACK_SUSPECT_REVIEW_COPY = "Suspected crack. Have a qualified inspector review this indication.";
+
+export function formatIndicationMorphology(
+  indication: Pick<PtmIndication, "morphology" | "lengthMm" | "widthMm">,
+): string {
+  const assessed = indicationMorphology(indication);
+  const label = assessed === "linear" ? "Linear" : "Rounded";
+  return indication.morphology === assessed ? label : `${label} (entered as ${indication.morphology})`;
+}
 
 export type ResultsDp = 1 | 2 | 3;
 

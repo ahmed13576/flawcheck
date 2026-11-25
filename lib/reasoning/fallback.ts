@@ -19,8 +19,11 @@
  * (components/wizard/verdict-chip.tsx — the single source; a test pins the
  * identity via verdictLabel()).
  */
-import { formatFixed } from "@/lib/wizard/format";
+import { CRACK_SUSPECT_REVIEW_COPY, formatFixed } from "@/lib/wizard/format";
+import { indicationMorphology } from "@/lib/calc/ptmt";
+import { governingRateForDisplay } from "@/lib/report/content";
 import { toMm } from "@/lib/calc/units";
+import { verdictBand } from "@/lib/calc/verdicts";
 import type {
   ComponentMetadata,
   PtmIndicationResult,
@@ -46,6 +49,33 @@ const CITE_RL = "api570_7_2";
 /** `[[cite:<id>]]` only when the engine emitted the id for this reading. */
 function cite(allowed: readonly string[], id: string): string {
   return allowed.includes(id) ? ` [[cite:${id}]]` : "";
+}
+
+/** Reuse the engine's band function for the numeric explanation; an anomaly
+ * can promote an otherwise acceptable thickness to RE-CHECK. */
+export function computedVerdictBasis(reading: ReadingResult, metadata: ComponentMetadata, metadataUnit: Unit = "mm"): string {
+  const uncertainty = toMm(metadata.gaugeUncertainty, metadataUnit);
+  const band = verdictBand(reading.tActualMm, reading.tRequiredMm, uncertainty);
+  const upper = reading.tRequiredMm + uncertainty;
+  const hidesBoundary = band === "accept"
+    ? formatFixed(reading.tActualMm, 2) === formatFixed(upper, 2)
+    : band === "reject" && formatFixed(reading.tActualMm, 2) === formatFixed(reading.tRequiredMm, 2);
+  const basisNumber = (value: number) => hidesBoundary && Number.isFinite(value) ? value.toFixed(6) : formatFixed(value, 2);
+  const actual = basisNumber(reading.tActualMm);
+  const required = basisNumber(reading.tRequiredMm);
+  const limit = basisNumber(upper);
+  let basis = band === "reject"
+    ? `${actual} mm is below t-required ${required} mm, so the thickness is in the reject band.`
+    : band === "re_check"
+      ? `${actual} mm is at or above t-required ${required} mm and at or below the upper gauge-uncertainty boundary ${limit} mm, so the thickness is in the re-check band.`
+      : `${actual} mm is above the upper gauge-uncertainty boundary ${limit} mm, so thickness alone is in the accept band.`;
+  basis += ` Gauge uncertainty is ${formatFixed(uncertainty, 2)} mm.`;
+  if (reading.verdict !== band) {
+    basis += reading.flags.length > 0
+      ? ` The engine records ${VERDICT_LABELS[reading.verdict]} with quality flags requiring review: ${reading.flags.join(", ").replace(/_/g, " ")}.`
+      : ` The recorded engine verdict is ${VERDICT_LABELS[reading.verdict]}; review this discrepancy before approval.`;
+  }
+  return basis;
 }
 
 /**
@@ -90,13 +120,13 @@ export function fallbackNarrative(
       `short-term ${formatFixed(reading.crStMmYr, 3)} mm/yr${cite(allowed, "api570_7_1_2_st")}`,
     );
   }
-  if (rateParts.length > 0 && reading.crGoverningMmYr !== null) {
+  if (rateParts.length > 0 && governingRateForDisplay(reading.crGoverningMmYr) !== null) {
     lines.push(
       `Corrosion rates: ${rateParts.join(", ")}; the governing rate is ${formatFixed(reading.crGoverningMmYr, 3)} mm/yr.${cite(allowed, "api570_7_1_2_governing")}`,
     );
   } else {
     lines.push(
-      "Corrosion history is insufficient at this location, so no corrosion rate is quoted and none was assumed.",
+      "Corrosion history is insufficient or excluded at this location: no validated corrosion rate is available. This is not a measured zero, so no corrosion rate is quoted or assumed.",
     );
   }
 
@@ -115,16 +145,7 @@ export function fallbackNarrative(
   // Gauge-uncertainty band in the locked comparison order (verdicts.ts):
   // 1) t-actual vs t-required; 2) t-actual vs t-required + gauge uncertainty.
   // CR-03: `unc` is canonical mm — converted from the declared metadata unit.
-  const unc = toMm(metadata.gaugeUncertainty, metadataUnit);
-  const tReq = formatFixed(reading.tRequiredMm, 2);
-  const tAct = formatFixed(reading.tActualMm, 2);
-  const basis =
-    reading.verdict === "reject"
-      ? `${tAct} mm is below t-required ${tReq} mm, so the reading is in the reject band.`
-      : reading.verdict === "re_check"
-        ? `${tAct} mm is not below t-required ${tReq} mm but is below t-required plus gauge uncertainty (${formatFixed(reading.tRequiredMm + unc, 2)} mm ± ${formatFixed(unc, 2)} mm), so the reading is in the re-check band.`
-        : `${tAct} mm is not below t-required ${tReq} mm nor below t-required plus gauge uncertainty (${formatFixed(reading.tRequiredMm + unc, 2)} mm ± ${formatFixed(unc, 2)} mm), so the reading is in the accept band.`;
-  lines.push(basis);
+  lines.push(computedVerdictBasis(reading, metadata, metadataUnit));
 
   lines.push(`Verdict: ${VERDICT_LABELS[reading.verdict]}. ${FALLBACK_CLOSING_SENTENCE}`);
   return lines.join("\n\n");
@@ -142,11 +163,13 @@ export function fallbackNarrativeForIndication(
   thresholds: unknown,
 ): string {
   void thresholds; // the template restates only the engine's own detail copy
-  const morphology = indication.morphology === "linear" ? "linear" : "rounded";
+  const morphology = indicationMorphology(indication);
   const lines: string[] = [];
   lines.push(
     `The ${morphology} ${indication.method} indication measures L ${formatFixed(indication.lengthMm, 1)} × W ${formatFixed(indication.widthMm, 1)} mm (${indication.count} recorded).`,
   );
+  if (indication.morphology !== morphology) lines.push(`The entered shape was ${indication.morphology}.`);
+  if (indication.crackSuspect) lines.push(CRACK_SUSPECT_REVIEW_COPY);
   lines.push(`${indication.detail} [[cite:${indication.citationId}]]`);
   lines.push(`Verdict: ${VERDICT_LABELS[indication.verdict]}. ${FALLBACK_CLOSING_SENTENCE}`);
   return lines.join("\n\n");

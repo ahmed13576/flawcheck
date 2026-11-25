@@ -13,7 +13,13 @@
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { parseNumericCell } from "@/lib/ingest/validate";
-import type { PtmIndication } from "@/lib/ingest/session";
+import { indicationProblem, requiresIndicationSpacing } from "@/lib/calc/ptmt";
+import { criteria } from "@/lib/calc/criteria";
+import {
+  MAX_NOTES_LENGTH,
+  MAX_PTMT_INDICATIONS,
+  type PtmIndication,
+} from "@/lib/ingest/session";
 import { useWizard } from "@/components/wizard/wizard-context";
 
 function PositiveNumberInput({
@@ -21,15 +27,23 @@ function PositiveNumberInput({
   label,
   value,
   onCommit,
+  allowZero = false,
+  required = true,
+  wholeNumber = false,
 }: {
   id: string;
   label: string;
-  value: number;
-  onCommit: (value: number) => void;
+  value: number | null;
+  onCommit: (value: number | null) => void;
+  allowZero?: boolean;
+  required?: boolean;
+  wholeNumber?: boolean;
 }) {
-  const [raw, setRaw] = useState(String(value));
-  const parsed = parseNumericCell(raw.trim());
-  const invalid = parsed === null || parsed <= 0;
+  const [raw, setRaw] = useState(String(value ?? ""));
+  const isValid = (number: number | null): number is number =>
+    number !== null && Number.isFinite(number) &&
+    (allowZero ? number >= 0 : number > 0) && (!wholeNumber || Number.isInteger(number));
+  const invalid = !isValid(parseNumericCell(raw.trim())) && (required || raw.trim() !== "");
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-xs text-muted-foreground">
@@ -38,16 +52,16 @@ function PositiveNumberInput({
       <input
         id={id}
         type="text"
-        inputMode="decimal"
+        inputMode={wholeNumber ? "numeric" : "decimal"}
         value={raw}
         aria-invalid={invalid || undefined}
         onChange={(event) => {
           const next = event.target.value;
           setRaw(next);
           const candidate = parseNumericCell(next.trim());
-          if (candidate !== null && candidate > 0) onCommit(candidate);
+          onCommit(isValid(candidate) ? candidate : null);
         }}
-        onBlur={() => setRaw(String(value))}
+        onBlur={() => { if (!invalid) setRaw(String(value ?? "")); }}
         className={`w-24 rounded-lg border bg-input px-2 py-1 text-sm font-mono tabular-nums whitespace-nowrap ${
           invalid ? "border-fail/50" : "border-border"
         }`}
@@ -66,6 +80,7 @@ function IndicationRow({
   onRemove: () => void;
 }) {
   const [description, setDescription] = useState(indication.description ?? "");
+  const problem = indicationProblem(indication);
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-3">
       <div className="flex flex-col gap-1">
@@ -106,29 +121,44 @@ function IndicationRow({
         id={`length-${indication.id}`}
         label="Length (mm)"
         value={indication.lengthMm}
-        onCommit={(lengthMm) => onUpdate({ lengthMm })}
+        onCommit={(lengthMm) => onUpdate({ lengthMm: lengthMm ?? 0 })}
       />
       <PositiveNumberInput
         id={`width-${indication.id}`}
         label="Width (mm)"
         value={indication.widthMm}
-        onCommit={(widthMm) => onUpdate({ widthMm })}
+        onCommit={(widthMm) => onUpdate({ widthMm: widthMm ?? 0 })}
       />
       <PositiveNumberInput
         id={`count-${indication.id}`}
         label="Count"
         value={indication.count}
-        onCommit={(count) => onUpdate({ count: Math.max(1, Math.round(count)) })}
+        wholeNumber
+        onCommit={(count) => onUpdate({ count: count ?? 0 })}
       />
 
       {indication.count >= 2 && (
         <PositiveNumberInput
           id={`edge-${indication.id}`}
           label="Edge separation (mm)"
-          value={indication.edgeSeparationMm ?? 0}
+          value={indication.edgeSeparationMm}
+          allowZero
+          required={requiresIndicationSpacing(indication)}
           onCommit={(edgeSeparationMm) => onUpdate({ edgeSeparationMm })}
         />
       )}
+
+      <label className="flex min-h-9 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          aria-describedby="ptmt-crack-hint"
+          checked={indication.crackSuspect}
+          onChange={(event) => onUpdate({ crackSuspect: event.target.checked })}
+        />
+        Suspected crack
+      </label>
+
+      {problem && <p role="status" className="basis-full text-xs text-fail">{problem}</p>}
 
       <div className="flex min-w-40 flex-1 flex-col gap-1">
         <label htmlFor={`desc-${indication.id}`} className="text-xs text-muted-foreground">
@@ -138,6 +168,7 @@ function IndicationRow({
           id={`desc-${indication.id}`}
           type="text"
           value={description}
+          maxLength={1000}
           onChange={(event) => {
             setDescription(event.target.value);
             onUpdate({ description: event.target.value });
@@ -181,7 +212,13 @@ export function PtmtEntry({
         <button
           type="button"
           onClick={() => dispatch({ type: "add-indication" })}
-          className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-secondary"
+          disabled={indications.length >= MAX_PTMT_INDICATIONS}
+          title={
+            indications.length >= MAX_PTMT_INDICATIONS
+              ? `Limit reached (${MAX_PTMT_INDICATIONS} indications)`
+              : undefined
+          }
+          className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
         >
           Add indication
         </button>
@@ -195,6 +232,7 @@ export function PtmtEntry({
           id="ptmt-notes"
           value={notes}
           onChange={(event) => onNotes(event.target.value)}
+          maxLength={MAX_NOTES_LENGTH}
           rows={3}
           className="rounded-lg border border-border bg-input px-3 py-2 text-sm"
         />
@@ -202,6 +240,9 @@ export function PtmtEntry({
 
       {indications.length > 0 && (
         <div className="mt-4 flex flex-col gap-3">
+          <p id="ptmt-crack-hint" className="text-sm text-muted-foreground">
+            Record any suspected crack for inspector review. If both dimensions are {criteria.ptmt.relevance_threshold_mm} mm or smaller, this also changes the result to RE-CHECK.
+          </p>
           {indications.map((indication) => (
             <IndicationRow
               key={indication.id}

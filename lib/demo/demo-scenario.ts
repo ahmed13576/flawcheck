@@ -131,3 +131,26 @@ export function createDemoSession(scope: DemoScope = "subset"): EvaluationSessio
     results: null,
   };
 }
+
+/** Exact bundled content and assessment assumptions, not a provenance marker
+ * alone. Also used to keep edited demos from being restored as pristine data. */
+export function unchangedDemoScope(session: EvaluationSession): DemoScope | null {
+  if (!session.source.isDemo || session.source.filename !== DEMO_FILENAME || session.csv.delimiter !== "," ||
+      session.units.csvThickness !== "mm" || session.units.metadata !== "mm" ||
+      session.csv.rowCount !== session.rows.length || session.csv.headers.length !== DEMO_HEADERS.length ||
+      !DEMO_HEADERS.every((header, index) => session.csv.headers[index] === header)) return null;
+  const metadataKeys = Object.keys(DEMO_METADATA) as Array<keyof ComponentMetadata>;
+  const mappingKeys = Object.keys(DEMO_MAPPING) as TargetField[];
+  if (Object.keys(session.mapping).length !== mappingKeys.length || !mappingKeys.every(key => session.mapping[key] === DEMO_MAPPING[key])) return null;
+  if (Object.keys(session.metadata).length !== metadataKeys.length || !metadataKeys.every(key => session.metadata[key] === DEMO_METADATA[key]) ||
+      session.ptmt.notes !== DEMO_NOTES || JSON.stringify(session.ptmt.indications) !== JSON.stringify(DEMO_INDICATIONS)) return null;
+  const scope = session.rows.length === rawFixture.length ? "full" : session.rows.length === rawSubsetFixture.length ? "subset" : null;
+  if (!scope) return null;
+  const fixture = (scope === "full" ? rawFixture : rawSubsetFixture) as Array<Record<string, string>>;
+  for (let i = 0; i < fixture.length; i++) {
+    const row = session.rows[i];
+    if (row.row !== i + 1 || row.issues.length > 0 || Object.keys(row.cells).length !== DEMO_HEADERS.length ||
+        !DEMO_HEADERS.every(header => row.cells[header] === fixture[i][header])) return null;
+  }
+  return scope;
+}

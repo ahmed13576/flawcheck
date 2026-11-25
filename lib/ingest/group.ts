@@ -18,7 +18,8 @@
  * mapped, their values take precedence over the derived thickness values
  * (the Δt years remain date-derived — the wide columns carry no dates).
  *
- * Unmapped Tank: every row is its own CML with null history — verdicts still
+ * Unmapped Tank: unique reading IDs identify separate CMLs with null history
+ * (the upstream ambiguity guard rejects duplicate IDs) — verdicts still
  * compute (CR-degradation policy). First-campaign readings carry no history
  * (OQ3 accepted: ~9% of demo rows show INSUFFICIENT HISTORY).
  *
@@ -28,7 +29,7 @@
  */
 import { daysBetweenUtc, daysToYears, parseIsoUtc } from "../calc/dates";
 import { toMm } from "../calc/units";
-import { normalizeHeader } from "./map";
+import { detectGridPositionColumn, readingIdentity } from "./identity";
 import { parseNumericCell } from "./validate";
 import type { EvaluationInput, ParsedRow, TargetField, Unit } from "./session";
 
@@ -40,15 +41,6 @@ export interface GroupOptions {
    * Detected from the rows when omitted; null disables the tank+grid key.
    */
   gridPositionColumn?: string | null;
-}
-
-function detectGridPositionColumn(rows: ParsedRow[]): string | null {
-  const first = rows[0];
-  if (!first) return null;
-  return (
-    Object.keys(first.cells).find((header) => normalizeHeader(header) === "gridposition") ??
-    null
-  );
 }
 
 function cellOf(row: ParsedRow, header: string | null | undefined): string {
@@ -77,12 +69,7 @@ export function groupByCml(
 
   const groups = new Map<string, ParsedRow[]>();
   for (const row of validRows) {
-    const tankValue = cellOf(row, mapping.tank);
-    const readingIdValue = cellOf(row, mapping.readingId) || `row-${row.row}`;
-    // Tank unmapped -> each row is its own CML (fall back to Reading_ID).
-    const identity = tankValue
-      ? `${tankValue}|${gridPositionColumn ? cellOf(row, gridPositionColumn) : ""}`
-      : readingIdValue;
+    const identity = readingIdentity(row, mapping, gridPositionColumn).groupKey;
     const list = groups.get(identity) ?? [];
     list.push(row);
     groups.set(identity, list);
@@ -114,16 +101,14 @@ export function groupByCml(
       const tInitial = mappedInitial ?? derivedInitial;
       const tPrevious = mappedPrevious ?? derivedPrevious;
 
-      const tankValue = cellOf(row, mapping.tank);
-      const readingIdValue = cellOf(row, mapping.readingId) || `row-${row.row}`;
-      const gridValue = gridPositionColumn ? cellOf(row, gridPositionColumn) : "";
+      const identity = readingIdentity(row, mapping, gridPositionColumn);
 
       inputs.push({
-        readingId: readingIdValue,
+        readingId: identity.readingId,
         // location = tank (the summary's location count); Reading_ID fallback.
-        location: tankValue || readingIdValue,
+        location: identity.tank || identity.readingId,
         // cml = tank + grid identity (the fixed point: history group + outlier population).
-        cml: tankValue && gridValue ? `${tankValue} / ${gridValue}` : tankValue || readingIdValue,
+        cml: identity.cmlId,
         date: dateStr,
         tActualMm: tActual ?? Number.NaN,
         tInitialMm: tInitial,

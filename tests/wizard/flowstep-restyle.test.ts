@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Home from "@/app/page";
+import Home from "@/components/wizard/legacy-wizard-root";
 import { DemoBanner } from "@/components/wizard/demo-banner";
 import { StepIndicator } from "@/components/wizard/step-indicator";
 import { WizardProvider, useWizard } from "@/components/wizard/wizard-context";
@@ -120,7 +120,7 @@ describe("FS-03 Screen 1 reassurance row + provenance + 25 MB copy", () => {
     const markup = renderScreen1();
     expect(markup).toContain("Start with your inspection data");
     expect(markup).toContain("Drop your UT thickness CSV here");
-    expect(markup).toContain("CSV up to 25 MB · Your file stays in this workspace");
+    expect(markup).toContain("CSV up to 25 MB · Parsed in your browser");
     expect(markup).toContain("Secure workspace");
     expect(markup).toContain("Offline-ready evaluation");
     expect(markup).toContain("Sample data available");
@@ -536,7 +536,7 @@ describe("FS-01..FS-12 full-contract sweep (03-05 cites this)", () => {
     expect(screen1).toContain("FlawCheck");
     expect(screen1).toContain("lucide-shield-check");
     // FS-03 Screen 1 copy
-    expect(screen1).toContain("CSV up to 25 MB · Your file stays in this workspace");
+    expect(screen1).toContain("CSV up to 25 MB · Parsed in your browser");
     // FS-04 Screen 1 footer affordances
     expect(screen1).toContain("Explore a sample inspection");
 

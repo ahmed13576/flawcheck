@@ -21,24 +21,31 @@
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import type { ReportSnapshot, ReportSignOff } from "@/lib/report/session-snapshot";
 import type { ReportAudit } from "@/lib/report/audit";
-import type { ComponentMetadata, ReadingResult } from "@/lib/ingest/session";
+import type { ReadingResult } from "@/lib/ingest/session";
 import type { CmlHeatmapItem } from "@/lib/analytics/geometry";
 import {
   buildCodeBreakdown,
   buildCsvPointerLine,
   citationRef,
   REPORT_UNIT_ASSUMPTION_COPY,
+  ASSESSMENT_SCOPE_COPY,
+  ENTERED_SIGN_OFF_COPY,
+  FROZEN_FULL_BENCHMARK_COPY,
+  UNKNOWN_RATE_COPY,
+  governingRateForDisplay,
   VERDICT_GLOSSARY,
   VERDICT_GLOSSARY_ORDER,
 } from "@/lib/report/content";
 import { corrosionGaugeDeadbandMm, minimumShortTermIntervalYears } from "@/lib/calc/criteria";
-import { formatFixed, formatFlagLabel } from "@/lib/wizard/format";
+import { CRACK_SUSPECT_REVIEW_COPY, formatFixed, formatFlagLabel, formatIndicationMorphology } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { calcFanPlotGeometry } from "@/lib/analytics/geometry";
 import { buildLimitingSeries } from "@/lib/analytics/adapters";
 import { PdfFanPlot } from "@/components/report/pdf-fan-plot";
 import { PdfHeatmap } from "@/components/report/pdf-heatmap";
 import { buildCmlSummaries, topCriticalCmls, type CmlSummaryRow } from "@/lib/calc/cml-summary";
+import { toMm } from "@/lib/calc/units";
+import { roundTo } from "@/lib/calc/round";
 
 const styles = StyleSheet.create({
   page: { fontFamily: "Helvetica", fontSize: 7, color: "#111111", padding: 16, paddingBottom: 22 },
@@ -81,7 +88,7 @@ function flags(flagList: readonly string[]): string {
   return flagList.map((flag) => compact[flag] ?? formatFlagLabel(flag)).join("|");
 }
 function rlText(v: number | null): string {
-  return v === null ? "N/A — No Measurable Loss" : v <= 0 ? "0.0 — Immediate action" : v.toFixed(1);
+  return v === null ? "N/A — No validated rate" : v <= 0 ? "0.0 — Immediate action" : v.toFixed(1);
 }
 function sealText(audit: ReportAudit | null | undefined): string {
   return audit?.inputHash ?? "missing-server-seal";
@@ -144,7 +151,7 @@ function telemetryLine(step: ReportAudit["steps"][number]): string {
  * Each governing rule is stated ONCE, with its clause reference composed by
  * citationRef() from citations.json — cite-don't-quote: no clause strings are
  * typed here, and every numeric boundary derives from the evaluation's own
- * metadata (tStructural + gaugeUncertainty — never a demo literal) or from
+ * computed required thickness and canonical gauge uncertainty or from
  * the criteria accessors (lib/calc/criteria reads ut-criteria.json). Pure
  * and deterministic: identical metadata yields identical lines. Exported for
  * the node test-suite, like getTop10Worst/toHeatmapItems.
@@ -158,11 +165,16 @@ export interface ClauseReferenceLine {
   citation: string;
 }
 
-export function buildClauseReferenceLines(metadata: ComponentMetadata): ClauseReferenceLine[] {
-  // The same derivation the page-1 boundary line uses: this evaluation's own
-  // governing benchmark and gauge uncertainty.
-  const tReq = metadata.tStructural;
-  const upper = tReq + metadata.gaugeUncertainty;
+function describeVerdictBands(requiredMm: number | null, gaugeMm: number): string {
+  if (requiredMm === null) return "Use each reading’s listed required thickness and the evaluation’s gauge uncertainty to apply the verdict bands.";
+  const canonicalRequired = roundTo(requiredMm, 6);
+  const formatBoundary = (value: number) => value.toFixed(6).replace(/(\.\d{2}\d*?)0+$/, "$1");
+  const required = formatBoundary(canonicalRequired);
+  const upper = formatBoundary(roundTo(canonicalRequired + gaugeMm, 6));
+  return `FAIL below ${required} mm; RE-CHECK ${required} through ${upper} mm inclusive; ACCEPT only above ${upper} mm with no active anomaly. An active anomaly moves an otherwise acceptable reading to RE-CHECK.`;
+}
+
+export function buildClauseReferenceLines(requiredMm: number | null, gaugeMm: number): ClauseReferenceLine[] {
   return [
     {
       rule: "Required thickness",
@@ -171,7 +183,7 @@ export function buildClauseReferenceLines(metadata: ComponentMetadata): ClauseRe
     },
     {
       rule: "Verdict bands",
-      text: `FAIL below ${tReq.toFixed(2)} mm; RE-CHECK ${tReq.toFixed(2)} through ${upper.toFixed(2)} mm inclusive or any active quality anomaly; ACCEPT only above ${upper.toFixed(2)} mm with no active anomaly.`,
+      text: describeVerdictBands(requiredMm, gaugeMm),
       citation: citationRef("api570_7_6"),
     },
     {
@@ -181,7 +193,7 @@ export function buildClauseReferenceLines(metadata: ComponentMetadata): ClauseRe
     },
     {
       rule: "Remaining life",
-      text: "RL = (t_actual - t_required) / CR_governing, clamped to 0.0 yr at or below t_required; a non-positive governing rate reports N/A (no measurable loss).",
+      text: "RL = (t_actual - t_required) / CR_governing, clamped to 0.0 yr at or below t_required; when no positive validated rate is available, life is N/A. Missing or excluded history is not a measured zero.",
       citation: citationRef("api570_7_2"),
     },
   ];
@@ -189,38 +201,43 @@ export function buildClauseReferenceLines(metadata: ComponentMetadata): ClauseRe
 
 export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | null | undefined) {
   const signedOff: ReportSignOff | null = snapshot.signOff ?? null;
-  const chipText = signedOff ? `SIGNED OFF — ${signedOff.name}` : "Pending inspector sign-off";
+  const chipText = signedOff ? `Sign-off entered by ${signedOff.name}` : "Draft · Pending inspector sign-off";
   const unitLine = REPORT_UNIT_ASSUMPTION_COPY.replace("{csv}", snapshot.units.csvThickness).replace(
     "{meta}",
     snapshot.units.metadata,
   );
 
-  const cmlRows = buildCmlSummaries(snapshot.readings, snapshot.metadata.gaugeUncertainty);
+  const metadataUnit = snapshot.units.metadata;
+  const gauge = toMm(snapshot.metadata.gaugeUncertainty, metadataUnit);
+  const cmlRows = buildCmlSummaries(snapshot.readings, gauge);
   const top10 = topCriticalCmls(cmlRows, 10);
   const cml = cmlCounts(cmlRows);
   const breakdown = buildCodeBreakdown(snapshot.summary, snapshot.readings);
   const seal = sealText(audit);
   const ptmtRejects = snapshot.indications.filter((i) => i.verdict === "reject");
 
-  // Thresholds derived from this evaluation's metadata (not demo literals), so a
-  // different component or gauge uncertainty prints its own correct bands.
-  const tReq = snapshot.metadata.tStructural;
-  const gauge = snapshot.metadata.gaugeUncertainty;
-  const upper = tReq + gauge;
-  const boundaryLine =
-    `Governing required benchmark: FAIL below ${tReq.toFixed(2)} mm; ` +
-    `RE-CHECK ${tReq.toFixed(2)} through ${upper.toFixed(2)} mm inclusive or active anomaly; ` +
-    `ACCEPT only above ${upper.toFixed(2)} mm with no active anomaly.`;
+  const firstRequiredMm = snapshot.readings[0]?.tRequiredMm;
+  const requiredMm = firstRequiredMm !== undefined && snapshot.readings.every((reading) => reading.tRequiredMm === firstRequiredMm)
+    ? firstRequiredMm
+    : null;
+  const boundaryLine = describeVerdictBands(requiredMm, gauge);
 
   // Analytics: heatmap grid (historical-minimum governed) and the limiting-CML
   // fan (Phase 9). Five CMLs share ONE thickness axis and ONE date axis; the
   // fan mounts only when at least one limiting CML has a positive validated
   // governing rate — the same guard the single-series trend curve used.
-  const heatmapItems = toHeatmapItems(snapshot.readings);
+  const heatmapItems = toHeatmapItems(snapshot.readings, gauge);
+  const rawMaxRates = new Map<string, number>();
+  for (const reading of snapshot.readings) {
+    const id = reading.cml ?? reading.location;
+    for (const rate of [reading.rawCrLtMmYr, reading.rawCrStMmYr]) {
+      if (rate !== null && Number.isFinite(rate)) rawMaxRates.set(id, Math.max(rawMaxRates.get(id) ?? -Infinity, rate));
+    }
+  }
   const fanSeries = buildLimitingSeries(snapshot.readings, 5);
   const fanGeometry =
     fanSeries.some((s) => s.points.length >= 2 && (s.governingRateMmYr ?? 0) > 0)
-      ? calcFanPlotGeometry(fanSeries, 700, 185, snapshot.metadata.gaugeUncertainty)
+      ? calcFanPlotGeometry(fanSeries, 700, 185, gauge)
       : null;
 
   // Widths sum to 100%. RL needs 11%: at 7% both "N/A — No Measurable Loss" and
@@ -241,7 +258,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
 
   return (
     <Document
-      title="FlawCheck WBT-S6 NDT Examination Report"
+      title="FlawCheck NDT Examination Report"
       author="FlawCheck deterministic TypeScript report route"
       creator="FlawCheck Next.js app / @react-pdf/renderer"
       producer="FlawCheck Next.js app / @react-pdf/renderer"
@@ -249,24 +266,29 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
       {/* ---------------- Page 1 — executive triage ---------------- */}
       <Page size="A4" orientation="landscape" style={styles.page}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={styles.title}>FlawCheck WBT-S6 NDT Examination Report</Text>
+          <Text style={styles.title}>FlawCheck NDT Examination Report</Text>
           <Text style={styles.small}>{chipText}</Text>
         </View>
         <Text style={styles.subtitle}>
           Generated {dateOnly(new Date().toISOString())} · Evaluation date {dateOnly(snapshot.evaluatedAt)} · Source {snapshot.sourceName}
         </Text>
         <Text style={styles.mono}>Canonical CSV/server seal: {seal}</Text>
+        <Text style={styles.small}>The seal pairs this PDF with the corresponding CSV.</Text>
+        <View style={styles.card}>
+          <Text style={{ fontSize: 8 }}>{ASSESSMENT_SCOPE_COPY} {UNKNOWN_RATE_COPY}</Text>
+          <Text style={{ fontSize: 8, marginTop: 3 }}>{FROZEN_FULL_BENCHMARK_COPY}</Text>
+        </View>
 
         {/* 1) Component context */}
         <Text style={styles.section}>Component context</Text>
         <View style={styles.grid}>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>OD</Text>
-            <Text style={styles.gridValue}>{formatFixed(snapshot.metadata.od, 1)} mm</Text>
+            <Text style={styles.gridValue}>{formatFixed(toMm(snapshot.metadata.od, metadataUnit), 1)} mm</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>t-nom</Text>
-            <Text style={styles.gridValue}>{formatFixed(snapshot.metadata.tNominal, 2)} mm</Text>
+            <Text style={styles.gridValue}>{formatFixed(toMm(snapshot.metadata.tNominal, metadataUnit), 2)} mm</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>Design code</Text>
@@ -278,7 +300,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>FCA</Text>
-            <Text style={styles.gridValue}>{formatFixed(snapshot.metadata.fca, 1)} mm</Text>
+            <Text style={styles.gridValue}>{formatFixed(toMm(snapshot.metadata.fca, metadataUnit), 1)} mm</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>Evaluation date</Text>
@@ -307,7 +329,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           {ptmtRejects.length ? (
             ptmtRejects.map((i) => (
               <Text key={i.id} style={styles.small}>
-                Priority 1 · {i.method} {i.morphology} indication · L {n(i.lengthMm, 1)} × W {n(i.widthMm, 1)} mm · {verdictLabel(i.verdict)} · field label overridden by deterministic ASME B31.3 surface indication rule ({citationRef(i.citationId)}) · NDT examination, API inspection, and engineering/FFS decisions remain separate responsible roles.
+                Priority 1 · {i.method} indication · {formatIndicationMorphology(i)} · L {n(i.lengthMm, 1)} × W {n(i.widthMm, 1)} mm · {verdictLabel(i.verdict)} · assessed under the ASME B31.3 surface indication rule ({citationRef(i.citationId)}) · NDT examination, API inspection, and engineering/FFS decisions remain separate responsible roles.
               </Text>
             ))
           ) : (
@@ -326,7 +348,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
               `${n(r.historicalMinimumMm)}/${n(r.latestMm)}`,
               `${n(r.tPressureMm)}/${n(r.tStructuralMm)}/${n(r.tRequiredMm)}`,
               `${n(r.validatedShortTermRateMmYr, 3)}/${n(r.validatedLongTermRateMmYr, 3)}`,
-              `${n(r.governingRateMmYr, 3)}/${n(r.rawMaxRateMmYr, 3)}`,
+              `${n(governingRateForDisplay(r.governingRateMmYr), 3)}/${n(rawMaxRates.get(r.cmlId) ?? null, 3)}`,
               rlText(r.remainingLifeYears),
               flags(r.flags),
               verdictLabel(r.disposition),
@@ -362,26 +384,22 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           );
         })}
 
-        {/* 7) Report limits */}
-        <Text style={styles.section}>Report limits</Text>
-        <Text style={styles.small}>
-          This is a deterministic NDT examination aid based on supplied measurements and assumptions. It is not professional engineering certification, guaranteed code compliance, inspector replacement, API 570 interval approval, Fitness-for-Service approval, formal PDF/UA conformance, or final continued-service authorization.
-        </Text>
-        <Text style={styles.monoSmall}>{buildCsvPointerLine(snapshot.summary.total)}</Text>
         {footer}
       </Page>
 
       {/* ---------------- Page 2 — Master CML Register ---------------- */}
       <Page size="A4" orientation="landscape" style={styles.page}>
-        <Text style={styles.title}>Master CML Register — exactly one row per WBT-S6 CML</Text>
-        <Text style={styles.subtitle}>
-          All {snapshot.summary.total} readings reconcile to these {cmlRows.length} CML rows. Historical minimum governs disposition; latest and minimum are both shown.
-        </Text>
-        {tableRow(masterHeader, widths, true)}
+        <View fixed>
+          <Text style={styles.title}>Master CML Register</Text>
+          <Text style={styles.subtitle}>
+            {snapshot.summary.total} readings across {cmlRows.length} inspection points. Historical minimum governs disposition.
+          </Text>
+          {tableRow(masterHeader, widths, true)}
+        </View>
         {cmlRows.map((r) =>
           tableRow(
             [
-              r.cmlId.replace("WBT-S6 / ", "WBT-S6/"),
+              r.cmlId,
               r.scanCount,
               n(r.baselineMm),
               dash(r.previousMm === null ? null : n(r.previousMm)),
@@ -389,8 +407,8 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
               `${n(r.historicalMinimumMm)} ${r.historicalMinimumDate}`,
               `${n(r.tPressureMm)}/${n(r.tStructuralMm)}/${n(r.tRequiredMm)}`,
               `${n(r.validatedShortTermRateMmYr, 3)}/${n(r.validatedLongTermRateMmYr, 3)}`,
-              n(r.governingRateMmYr, 3),
-              n(r.rawMaxRateMmYr, 3),
+              n(governingRateForDisplay(r.governingRateMmYr), 3),
+              n(rawMaxRates.get(r.cmlId) ?? null, 3),
               rlText(r.remainingLifeYears),
               flags(r.flags),
               verdictLabel(r.disposition),
@@ -424,7 +442,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
             its numeric boundaries derived from this evaluation's metadata and
             the criteria accessors — never demo literals. */}
         <Text style={styles.section}>Clause and threshold reference</Text>
-        {buildClauseReferenceLines(snapshot.metadata).map((line) => (
+        {buildClauseReferenceLines(requiredMm, gauge).map((line) => (
           <Text key={line.rule} style={styles.small}>
             {`${line.rule}: ${line.text} (${line.citation})`}
           </Text>
@@ -435,21 +453,22 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           <Text style={styles.small}>No PT/MT indications recorded for this evaluation.</Text>
         ) : (
           <View>
-            {tableRow(["Method", "Morphology", "Dimensions", "Verdict", "Clause reference"], [10, 18, 20, 16, 36], true)}
-            {snapshot.indications.map((ind) =>
-              tableRow(
+            {tableRow(["Method", "Assessed shape", "Dimensions", "Verdict", "Clause reference"], [10, 18, 20, 16, 36], true)}
+            {snapshot.indications.map((ind) => {
+              const dimensions = `L ${n(ind.lengthMm, 1)} × W ${n(ind.widthMm, 1)} mm`;
+              return tableRow(
                 [
                   ind.method,
-                  ind.morphology,
-                  `L ${n(ind.lengthMm, 1)} × W ${n(ind.widthMm, 1)} mm`,
+                  formatIndicationMorphology(ind),
+                  ind.crackSuspect ? `${dimensions}\n${CRACK_SUSPECT_REVIEW_COPY}` : dimensions,
                   verdictLabel(ind.verdict),
                   citationRef(ind.citationId),
                 ],
                 [10, 18, 20, 16, 36],
                 false,
                 ind.id,
-              ),
-            )}
+              );
+            })}
           </View>
         )}
 
@@ -467,6 +486,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
 
         {/* Inspector sign-off — the same four fields master has always rendered. */}
         <Text style={styles.section}>Inspector sign-off</Text>
+        <Text style={styles.small}>{ENTERED_SIGN_OFF_COPY}</Text>
         <View style={styles.grid}>
           <View style={{ width: "25%", paddingRight: 4 }}>
             <Text style={styles.gridLabel}>Name</Text>
@@ -485,14 +505,21 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
             <Text style={styles.gridValue}>{signedOff?.signature ?? ""}</Text>
           </View>
         </View>
+        <View wrap={false}>
+          <Text style={styles.section}>Report limits</Text>
+          <Text style={styles.small}>
+            This is a deterministic NDT examination aid based on supplied measurements and assumptions. It is not professional engineering certification, guaranteed code compliance, inspector replacement, API 570 interval approval, Fitness-for-Service approval, formal PDF/UA conformance, or final continued-service authorization.
+          </Text>
+          <Text style={styles.monoSmall}>{buildCsvPointerLine(snapshot.summary.total)}</Text>
+        </View>
         {footer}
       </Page>
     </Document>
   );
 }
 
-export function toHeatmapItems(readings: ReadingResult[]): CmlHeatmapItem[] {
-  return buildCmlSummaries(readings).map((row, i) => ({
+export function toHeatmapItems(readings: ReadingResult[], gaugeUncertaintyMm?: number): CmlHeatmapItem[] {
+  return buildCmlSummaries(readings, gaugeUncertaintyMm).map((row, i) => ({
     cmlId: row.cmlId,
     x: (i % 10) + 1,
     y: Math.floor(i / 10) + 1,

@@ -1,9 +1,8 @@
 /**
  * Server-side narrative lints — 03-02 Task 1 (Pattern R6). Pure string
  * functions with ZERO imports (verified by a source scan in the test suite):
- * every dependency — the allowlist, the citation ids, the expected verdict,
- * the verbatim corpus — is passed in by the caller, which builds all of them
- * from the single buildNarrativeContext object (drift impossible by design).
+ * the caller supplies the numeric policy, citation IDs, expected verdict,
+ * and verbatim corpus. Qualitative live drafts receive no numeric allowance.
  *
  * Rejection handling contract: a failing lint never serves the narrative —
  * the route swaps in the deterministic fallback (UI-42 / T-03-05).
@@ -46,6 +45,17 @@ export function numericConsistency(text: string, allowed: Set<number>): boolean 
   const stripped = text.replace(CITE_TOKEN, " ").replace(DESIGNATORS, " ");
   const literals = stripped.match(NUMBER_LITERAL) ?? [];
   return literals.every((l) => allowed.has(round6(parseFloat(l))));
+}
+
+/** Conservative qualitative-output policy, shared by the sentence and final
+ * gates. Word-form quantities also fall back; this is not semantic proof of
+ * every interpretation, and may reject an otherwise harmless use of "one". */
+export function narrativeQuantityConsistency(text: string, allowed: Set<number>, qualitativeOnly = false): boolean {
+  if (!numericConsistency(text, allowed)) return false;
+  if (!qualitativeOnly) return true;
+  const prose = text.replace(CITE_TOKEN, " ").replace(DESIGNATORS, " ");
+  if (/\p{N}/u.test(prose)) return false; // Includes Unicode digits and fraction glyphs.
+  return !/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|half|halves|quarter|quarters|third|thirds|fourth|fourths|fifth|fifths|sixth|sixths|seventh|sevenths|eighth|eighths|ninth|ninths|tenth|tenths|dozen|dozens|score|scores|couple|couples)\b/i.test(prose);
 }
 
 /**
@@ -141,6 +151,7 @@ export function verbatimNgramLint(text: string, corpus: string[], n = 8): boolea
 }
 
 export type FinalLintContext = {
+  qualitativeOnly?: boolean;
   allowedNumbers: Set<number>;
   allowedCitationIds: string[];
   verdict: LintVerdict;
@@ -154,7 +165,7 @@ export type FinalLintResult =
 
 /** Run all four lints in order; the first failure names its reason. */
 export function runFinalLints(text: string, ctx: FinalLintContext): FinalLintResult {
-  if (!numericConsistency(text, ctx.allowedNumbers)) return { ok: false, reason: "numeric_lint" };
+  if (!narrativeQuantityConsistency(text, ctx.allowedNumbers, ctx.qualitativeOnly)) return { ok: false, reason: "numeric_lint" };
   if (!verdictAgreement(text, ctx.verdict)) return { ok: false, reason: "verdict_lint" };
   if (!citationAllowlistLint(text, ctx.allowedCitationIds))
     return { ok: false, reason: "citation_lint" };

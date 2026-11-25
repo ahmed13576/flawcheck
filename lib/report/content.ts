@@ -12,6 +12,7 @@
  * Nothing from client components.
  */
 import { criteria } from "@/lib/calc/criteria";
+import { indicationMorphology } from "@/lib/calc/ptmt";
 // Protected-tree READ-ONLY use (AGENTS.md): roundTo is the lib/calc rounding
 // primitive the verdict-band comparison uses — the presentation layer mirrors
 // the 6-dp convention by REUSING it, never by re-deriving math.
@@ -25,6 +26,36 @@ import type { EvaluationResults, ReadingResult, Verdict } from "@/lib/ingest/ses
  */
 export const REPORT_UNIT_ASSUMPTION_COPY =
   "Units: CSV thickness in {csv}, metadata in {meta}. All values converted to mm (canonical).";
+
+export const ASSESSMENT_SCOPE_COPY =
+  "This tool applies piping assumptions. The bundled tank-plate examples are historical regression demonstrations, not a validated basis for a real tank inspection. Confirm the applicable inspection basis with a qualified inspector.";
+
+export const FROZEN_FULL_BENCHMARK_COPY =
+  "The bundled full-register benchmark contains nine groups with conflicting thicknesses for the same point and date. Its frozen outputs are historical comparisons only, not an inspection assessment. Normal uploads with ambiguous point identity or history are blocked.";
+
+export const UNKNOWN_RATE_COPY =
+  "No validated rate; missing or excluded history is not a measured zero.";
+
+export const MODEL_TRANSFER_COPY =
+  "Raw CSV parsing happens in your browser. When AI is enabled, evaluation sends component metadata, notes, indication descriptions and summary counts to the app server and Nebius Token Factory. Opening reasoning can send selected computed facts and extracted context.";
+
+export const EXPORT_TRANSFER_COPY =
+  "PDF and CSV exports send evaluated records, metadata, notes, audit details and entered sign-off to the app server. Optional report reference lookup sends the design-code query to Tavily. Provider and host retention are not verified here.";
+
+export const ENTERED_SIGN_OFF_COPY =
+  "Sign-off records the details entered here. The app does not verify the inspector’s identity or credentials.";
+
+export const SAVED_REPORT_COPY =
+  "Saved preview only. Open the source CSV and run a new evaluation to sign off, print from the app or download files.";
+
+export const MODEL_DISABLE_SCOPE_COPY =
+  "Control panel reports the generation mode. The app operator can disable AI extraction and narration while keeping calculations available. This does not disable report exports, optional reference lookup or startup model checks.";
+
+/** The engine's non-positive governing-rate sentinel is not a measurement.
+ * Keep it in canonical data, but never present it as an observed zero. */
+export function governingRateForDisplay(rate: number | null): number | null {
+  return rate !== null && Number.isFinite(rate) && rate > 0 ? rate : null;
+}
 
 type CitationRecord = (typeof criteria.citations)[number];
 const CITATION_RECORDS = criteria.citations as readonly CitationRecord[];
@@ -91,7 +122,7 @@ export function buildConclusions(snapshot: ReportSnapshot): ConclusionLine[] {
         ? "requires Level 2/3 inspector evaluation"
         : "requires inspector review before disposition";
     lines.push({
-      text: `The ${indication.morphology} ${indication.method} indication ${action}.`,
+      text: `The ${indicationMorphology(indication)} ${indication.method} indication ${action}.`,
       citationId: citationRef(indication.citationId) !== "" ? indication.citationId : null,
     });
   }
@@ -377,5 +408,5 @@ export function buildWhatToDoNextLine(summary: EvaluationResults["summary"]): st
 
 /** Locked CSV pointer line (UI-6.19) — static text, no hyperlink this phase. */
 export function buildCsvPointerLine(total: number): string {
-  return `Full data: the complete register of ${fmtCount(total)} readings is available as a downloadable CSV export.`;
+  return `The canonical CSV groups ${fmtCount(total)} readings by inspection point and lists the source readings.`;
 }

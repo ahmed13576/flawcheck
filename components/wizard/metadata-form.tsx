@@ -14,6 +14,8 @@
  * (strict numeric grammar — never bare Number()).
  */
 import { CheckCircle2 } from "lucide-react";
+import { useState } from "react";
+import { parseNumericCell } from "@/lib/ingest/validate";
 import { UnitSegmented, THICKNESS_UNIT_OPTIONS, PRESSURE_UNIT_OPTIONS } from "@/components/wizard/unit-segmented";
 import type { MetadataDraft, MetadataDraftField, MetadataProblem } from "@/lib/wizard/reducer";
 import type { Unit } from "@/lib/ingest/session";
@@ -49,8 +51,7 @@ export function convertMetadataUnitValue(
   if (toUnit === "in") converted = mm / 25.4;
   else if (toUnit === "mils") converted = mm / 0.0254;
 
-  const decimals = toUnit === "mm" ? 3 : toUnit === "in" ? 4 : 1;
-  return Number(converted.toFixed(decimals));
+  return converted;
 }
 
 export function MetadataForm({
@@ -66,6 +67,7 @@ export function MetadataForm({
   onField: (field: MetadataDraftField, value: string) => void;
   onMetadataUnit: (unit: Unit) => void;
 }) {
+  const [unitError, setUnitError] = useState<string | null>(null);
   const errorsFor = (field: MetadataDraftField): string[] =>
     problems.filter((p) => p.field === field).map((p) => p.message);
 
@@ -83,7 +85,7 @@ export function MetadataForm({
         type="text"
         inputMode="decimal"
         value={draft[field]}
-        onChange={(event) => onField(field, event.target.value)}
+        onChange={(event) => { setUnitError(null); onField(field, event.target.value); }}
         aria-invalid={errorsFor(field).length > 0 || undefined}
         className={`${NUMERIC_INPUT_CLASS} ${
           errorsFor(field).length > 0 ? "border-fail/50" : "border-border"
@@ -105,16 +107,27 @@ export function MetadataForm({
 
   const handleUnitChange = (newUnit: Unit) => {
     if (newUnit === metadataUnit) return;
+    const updates: Array<[MetadataDraftField, string]> = [];
     for (const field of GEOMETRIC_FIELDS) {
       const currentVal = draft[field];
       if (typeof currentVal === "string" && currentVal.trim() !== "") {
-        const num = parseFloat(currentVal);
-        if (Number.isFinite(num)) {
-          const rounded = convertMetadataUnitValue(num, metadataUnit, newUnit);
-          onField(field, String(rounded));
+        const num = parseNumericCell(currentVal.trim());
+        if (num === null || !Number.isFinite(num)) {
+          setUnitError("Correct the numeric fields before changing metadata units.");
+          return;
         }
+        const converted = convertMetadataUnitValue(num, metadataUnit, newUnit);
+        if (!Number.isFinite(converted)) {
+          setUnitError("These values are too large to convert. Correct them before changing units.");
+          return;
+        }
+        // Preserve the input's numeric precision. Plain decimal formatting is
+        // required by the shared numeric grammar, including very small values.
+        updates.push([field, converted.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 21 })]);
       }
     }
+    setUnitError(null);
+    for (const [field, value] of updates) onField(field, value);
     onMetadataUnit(newUnit);
   };
 
@@ -135,6 +148,8 @@ export function MetadataForm({
           ariaLabel="Metadata unit — applies to all numeric metadata fields"
         />
       </div>
+
+      {unitError && <p role="alert" className="mt-3 text-sm text-destructive">{unitError}</p>}
 
       <div className="mt-6 flex flex-col gap-4">
         <SectionHeader>COMPONENT GEOMETRY</SectionHeader>

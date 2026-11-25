@@ -27,6 +27,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { criteria } from "@/lib/calc/criteria";
 import { toMm } from "@/lib/calc/units";
 import { formatFixed } from "@/lib/wizard/format";
+import { governingRateForDisplay, UNKNOWN_RATE_COPY } from "@/lib/report/content";
+import { computedVerdictBasis, fallbackNarrative, fallbackNarrativeForIndication } from "@/lib/reasoning/fallback";
 import { VerdictChip } from "@/components/wizard/verdict-chip";
 import { CitationChip, type CitationRecord } from "@/components/wizard/citation-chip";
 import { NarrativeDelayNotice } from "@/components/wizard/narrative-delay-notice";
@@ -66,16 +68,7 @@ function verdictBasis(
   metadata: ComponentMetadata,
   metadataUnit: Unit,
 ): string {
-  const tAct = formatFixed(reading.tActualMm, 2);
-  const tReq = formatFixed(reading.tRequiredMm, 2);
-  const unc = formatFixed(toMm(metadata.gaugeUncertainty, metadataUnit), 2);
-  if (reading.verdict === "reject") {
-    return `t-actual ${tAct} mm < t-required ${tReq} mm`;
-  }
-  if (reading.verdict === "re_check") {
-    return `t-required ${tReq} mm ≤ t-actual ${tAct} mm < t-required + ${unc} mm gauge uncertainty`;
-  }
-  return `t-actual ${tAct} mm ≥ t-required + ${unc} mm gauge uncertainty`;
+  return computedVerdictBasis(reading, metadata, metadataUnit);
 }
 
 /** Chip-or-nothing renderer for tokenized narrative text (zero-glyph rule). */
@@ -249,7 +242,7 @@ export function ReasoningPane({
               ["t-required", formatFixed(reading.tRequiredMm, 2)],
               ["CR_LT", formatFixed(reading.crLtMmYr, 3)],
               ["CR_ST", formatFixed(reading.crStMmYr, 3)],
-              ["CR governing", formatFixed(reading.crGoverningMmYr, 3)],
+              ["CR governing", formatFixed(governingRateForDisplay(reading.crGoverningMmYr), 3)],
               ["RL", formatFixed(reading.rlYears, 1)],
             ] as const
           ).map(([label, value]) => (
@@ -285,11 +278,11 @@ export function ReasoningPane({
         <p className={`${CHAIN_VALUE} mt-1 whitespace-nowrap`}>
           {`t-required ${formatFixed(reading.tRequiredMm, 2)} mm ± ${formatFixed(toMm((metadata as ComponentMetadata).gaugeUncertainty, metadataUnit), 2)} mm gauge uncertainty`}
         </p>
-        {reading.crGoverningMmYr !== null && (
+        {governingRateForDisplay(reading.crGoverningMmYr) !== null ? (
           <p className={`${CHAIN_VALUE} whitespace-nowrap`}>
             {`CR governing ${formatFixed(reading.crGoverningMmYr, 3)} mm/yr`}
           </p>
-        )}
+        ) : <p className="text-sm text-muted-foreground">{UNKNOWN_RATE_COPY}</p>}
       </div>
       <div>
         <p className={STEP_LABEL}>Verdict</p>
@@ -323,7 +316,22 @@ export function ReasoningPane({
       className="max-w-3xl rounded-lg border border-border bg-card p-4"
       aria-label={`Reasoning for ${subjectId}`}
     >
+      <p className="mb-2 text-xs font-semibold">Computed engineering facts</p>
       {chain}
+      {entry.status !== "fallback" && (
+        <details className="mt-3 rounded border border-border p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Computed numeric explanation</summary>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+            <NarrativeText text={reading
+              ? fallbackNarrative(reading, metadata as ComponentMetadata, metadataUnit)
+              : fallbackNarrativeForIndication(indication as PtmIndicationResult, criteria.ptmt)}
+              openCitation={openCitation} onCitationToggle={toggleCitation} />
+          </p>
+        </details>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">
+        {entry.status === "fallback" ? "Explanation from computed facts." : "AI draft — qualitative explanation, not an approved inspection conclusion. Use the computed facts for quantities and units; a qualified inspector must review the interpretation."}
+      </p>
 
       {/* Migration notice — collapsed by default, outside the narrative scroll
           box so it stays readable while the first token is pending. Constrained

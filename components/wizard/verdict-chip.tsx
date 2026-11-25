@@ -25,7 +25,7 @@ const VERDICT_CHIP_CLASSES: Record<Verdict, { label: string; classes: string }> 
 
 export function VerdictChip({ verdict }: { verdict: Verdict }) {
   const { label, classes } = VERDICT_CHIP_CLASSES[verdict];
-  return <span className={`${VERDICT_CHIP_BASE_CLASS} ${classes}`}>{label}</span>;
+  return <span data-verdict={verdict} className={`${VERDICT_CHIP_BASE_CLASS} ${classes}`}>{label}</span>;
 }
 
 /**
@@ -66,5 +66,5 @@ export function flagChipFor(flag: ReadingFlag): { label: string; classes: string
 export function FlagChip({ flag }: { flag: ReadingFlag }) {
   const mapped = flagChipFor(flag);
   if (!mapped) return null;
-  return <span className={`${FLAG_CHIP_BASE_CLASS} ${mapped.classes}`}>{mapped.label}</span>;
+  return <span data-flag={flag} className={`${FLAG_CHIP_BASE_CLASS} ${mapped.classes}`}>{mapped.label}</span>;
 }

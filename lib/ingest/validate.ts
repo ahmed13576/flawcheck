@@ -137,6 +137,7 @@ export interface ValidateOptions {
   csvThicknessUnit?: Unit;
   /** Today as YYYY-MM-DD (UTC) for the future-date WARNING; defaults to the real clock. */
   todayIso?: string;
+  warnOnDuplicateIds?: boolean;
 }
 
 const FIELD_LABELS = {
@@ -249,7 +250,7 @@ export function rowIssues(
     const idRaw = cellOf(row, mapping, "readingId");
     if (idRaw.trim() === "") {
       issues.push(issue(row.row, FIELD_LABELS.readingId, "missing value", "error"));
-    } else {
+    } else if (options.warnOnDuplicateIds !== false) {
       if (seenIds.has(idRaw)) {
         issues.push(
           issue(row.row, FIELD_LABELS.readingId, `duplicate reading ID ('${idRaw}')`, "warning"),

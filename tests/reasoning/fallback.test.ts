@@ -13,6 +13,7 @@ import {
   VERDICT_LABELS,
   FALLBACK_CLOSING_SENTENCE,
 } from "@/lib/reasoning/fallback";
+import { evaluateIndication } from "@/lib/calc/ptmt";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { formatFixed } from "@/lib/wizard/format";
 import type {
@@ -68,6 +69,28 @@ function citedIds(text: string): string[] {
 }
 
 describe("fallbackNarrative — citation discipline", () => {
+  it("explains an anomaly-driven re-check without inventing a thickness guardband comparison", () => {
+    const text = fallbackNarrative(reading("re_check", { tActualMm: 8, tRequiredMm: 2, flags: ["gauge_deadband", "insufficient_history"], crGoverningMmYr: 0 }), METADATA);
+    expect(text).toContain("8.00 mm is above");
+    expect(text).not.toContain("8.00 mm is not below t-required 2.00 mm but is below");
+    expect(text).toContain("quality flags");
+  });
+
+  it("describes the inclusive upper guardband equality", () => {
+    const text = fallbackNarrative(reading("re_check", { tActualMm: 6.45 }), METADATA);
+    expect(text).toContain("at or below");
+  });
+
+  it("retains enough display precision to explain a value just above the upper boundary", () => {
+    const text = fallbackNarrative(reading("accept", { tActualMm: 6.450001 }), METADATA);
+    expect(text).toContain("6.450001 mm is above the upper gauge-uncertainty boundary 6.450000 mm");
+  });
+  it("does not call a quarantined zero a measured governing rate even when raw rates exist", () => {
+    const r = reading("re_check", { crGoverningMmYr: 0, flags: ["insufficient_history", "gauge_deadband"] });
+    const text = fallbackNarrative(r, METADATA);
+    expect(text).not.toContain("governing rate is 0.000");
+    expect(text).toContain("no validated corrosion rate");
+  });
   for (const verdict of ["accept", "re_check", "reject"] as const) {
     it(`cites only ids inside reading.citations (${verdict})`, () => {
       const r = reading(verdict);
@@ -167,6 +190,16 @@ describe("fallbackNarrativeForIndication", () => {
     detail: "Relevant linear indications are rejected — escalate to Level 2/3 inspector evaluation.",
     citationId: "asme_b31_3_344_3_2",
   };
+
+  it("uses the assessed morphology and retains crack suspicion even when dimensions accept", () => {
+    const input = { ...indication, lengthMm: 2, widthMm: 1.9, crackSuspect: true };
+    const text = fallbackNarrativeForIndication({ ...input, ...evaluateIndication(input) }, {});
+
+    expect(text).toContain("The rounded MT indication");
+    expect(text).toContain("The entered shape was linear.");
+    expect(text).toContain("Suspected crack. Have a qualified inspector review this indication.");
+    expect(text).toContain("Verdict: ACCEPT.");
+  });
 
   it("cites only indication.citationId and restates dims, count, and the engine detail", () => {
     const text = fallbackNarrativeForIndication(indication, { thresholds: true });

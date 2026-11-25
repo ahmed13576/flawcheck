@@ -30,15 +30,21 @@ import {
   buildNarrativeUserPrompt,
 } from "@/lib/reasoning/prompts";
 import { buildNarrativeContext } from "@/lib/reasoning/narrative-context";
+import { governingRateForDisplay } from "@/lib/report/content";
 import {
   fallbackNarrative,
   fallbackNarrativeForIndication,
   VERDICT_LABELS,
 } from "@/lib/reasoning/fallback";
-import { runFinalLints, sentenceRelayCutoff, numericConsistency } from "@/lib/reasoning/lints";
+import { runFinalLints, sentenceRelayCutoff, narrativeQuantityConsistency } from "@/lib/reasoning/lints";
 import { NarrativeRequestSchema, isLlmDisabled } from "@/lib/reasoning/schemas";
 
 import { checkRateLimit, clientIp, rateLimitedResponse } from "@/lib/api/rate-limit";
+import {
+  REASONING_BODY_MAX_BYTES,
+  bodyErrorResponse,
+  readJsonBody,
+} from "@/lib/api/request-body";
 
 export const runtime = "nodejs";
 
@@ -53,9 +59,9 @@ export async function POST(req: Request) {
   // Parse-boundary validation (ASVS V5): reject bad bodies BEFORE anything.
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return Response.json({ error: "request body must be valid JSON" }, { status: 400 });
+    body = await readJsonBody(req, REASONING_BODY_MAX_BYTES);
+  } catch (e) {
+    return bodyErrorResponse(e);
   }
 
   const parsed = NarrativeRequestSchema.safeParse(body);
@@ -118,6 +124,16 @@ export async function POST(req: Request) {
         return;
       }
 
+      // Missing/quarantined history cannot support an AI corrosion claim,
+      // including quantities spelled as words. Keep the existing fallback
+      // path and explain the known facts without spending provider quota.
+      if (request.kind === "cml" && (request.reading.flags.includes("insufficient_history") || governingRateForDisplay(request.reading.crGoverningMmYr) === null)) {
+        send({ type: "fallback", fallback: fallbackText, reason: "insufficient_history" });
+        safeEnqueue("data: [DONE]\n\n");
+        safeClose();
+        return;
+      }
+
       // ---- Enabled path -------------------------------------------------
       const ctx =
         request.kind === "cml"
@@ -125,21 +141,21 @@ export async function POST(req: Request) {
               kind: "cml",
               reading: request.reading,
               metadata: request.metadata,
-              metadataUnit: request.metadata.metadataUnit, // CR-03: convert to canonical mm
               extraction: request.extraction,
-              history: request.history,
-              thresholds: criteria.ptmt,
             })
           : buildNarrativeContext({
               kind: "ptmt",
               indication: request.indication,
-              extraction: null,
-              thresholds: criteria.ptmt,
             });
       const verdict = request.kind === "cml" ? request.reading.verdict : request.indication.verdict;
       const verdictLabel = VERDICT_LABELS[verdict];
+      // Numeric explanations come from the deterministic chain. A numeric
+      // allowlist cannot bind an AI number to its subject or unit, so the
+      // qualitative draft may not repeat quantities, even allowed ones.
+      const narrativeNumbers = new Set<number>();
       const lintCtx = {
-        allowedNumbers: ctx.allowedNumbers,
+        qualitativeOnly: true,
+        allowedNumbers: narrativeNumbers,
         allowedCitationIds: ctx.allowedCitationIds,
         verdict,
         corpus: citationCorpus(),
@@ -148,7 +164,7 @@ export async function POST(req: Request) {
       const startedAt = Date.now();
       let upstream: Awaited<ReturnType<typeof openStream>>;
       try {
-        upstream = await openStream(request, ctx, verdictLabel, req.signal);
+        upstream = await openStream(ctx, verdictLabel, req.signal);
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : String(e) });
         safeEnqueue("data: [DONE]\n\n");
@@ -173,8 +189,8 @@ export async function POST(req: Request) {
           const cutoff = sentenceRelayCutoff(buffer);
           if (cutoff === 0) continue;
           const relayPart = buffer.slice(0, cutoff);
-          if (!numericConsistency(relayPart, ctx.allowedNumbers)) {
-            console.error('[narrative-lint] mid-stream numeric_lint relayPart=%s', JSON.stringify(relayPart.slice(0, 200)));
+          if (!narrativeQuantityConsistency(relayPart, narrativeNumbers, true)) {
+            console.error('[narrative-lint] mid-stream numeric_lint');
             send({ type: "rejected", reason: "numeric_lint", fallback: fallbackText });
             safeEnqueue("data: [DONE]\n\n");
             safeClose();
@@ -194,7 +210,7 @@ export async function POST(req: Request) {
       const fullText = (relayed + buffer).trim();
       const final = runFinalLints(fullText, lintCtx);
       if (!final.ok) {
-        console.error('[narrative-lint] REJECTED reason=%s text=%s', final.reason, JSON.stringify(fullText.slice(0, 500)));
+        console.error('[narrative-lint] REJECTED reason=%s', final.reason);
         send({ type: "rejected", reason: final.reason, fallback: fallbackText });
         safeEnqueue("data: [DONE]\n\n");
         safeClose();
@@ -227,7 +243,6 @@ export async function POST(req: Request) {
 
 /** Open the Nemotron 3.5 Super VL upstream stream (A2 timeout + browser disconnect). */
 function openStream(
-  request: import("@/lib/reasoning/schemas").NarrativeRequest,
   ctx: ReturnType<typeof buildNarrativeContext>,
   verdictLabel: string,
   signal: AbortSignal,

@@ -10,6 +10,7 @@
 import type { TrendPoint, CmlHeatmapItem, FanSeries } from "@/lib/analytics/geometry";
 import type { ReadingResult, Verdict } from "@/lib/ingest/session";
 import { buildCmlSummaries, topCriticalCmls } from "@/lib/calc/cml-summary";
+import { governingRateForDisplay } from "@/lib/report/content";
 
 /** Severity order for picking the trend's governing CML: reject > re-check > accept. */
 export function severityRank(verdict: Verdict): number {
@@ -68,7 +69,7 @@ export function buildGoverningTrendPoints(
   return {
     points,
     cmlId: identity,
-    crGoverningMmYr: worst.crGoverningMmYr,
+    crGoverningMmYr: governingRateForDisplay(worst.crGoverningMmYr),
     tRequiredMm: worst.tRequiredMm,
   };
 }
@@ -90,7 +91,7 @@ export function buildLimitingSeries(readings: ReadingResult[], limit = 5): FanSe
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((r) => ({ date: r.date, thicknessMm: r.tActualMm })),
     tRequiredMm: row.tRequiredMm,
-    governingRateMmYr: row.governingRateMmYr,
+    governingRateMmYr: governingRateForDisplay(row.governingRateMmYr),
   }));
 }
 
@@ -98,11 +99,11 @@ export function buildLimitingSeries(readings: ReadingResult[], limit = 5): FanSe
  * Reduces readings to one item per CML identity (latest reading wins) and
  * assigns row-major grid coordinates — the heatmap's precomputed input.
  */
-export function buildLatestPerCml(readings: ReadingResult[]): CmlHeatmapItem[] {
-  const rows = buildCmlSummaries(readings);
+export function buildLatestPerCml(readings: ReadingResult[], gaugeUncertaintyMm?: number): CmlHeatmapItem[] {
+  const rows = buildCmlSummaries(readings, gaugeUncertaintyMm);
   // Preserve the WBT-S6 A-D by 1-10 orientation where present; fall back to
   // row-major order for other IDs. Historical minimum governs disposition.
-  return rows.map((row, i) => {
+  const items = rows.map((row, i) => {
     const tail = row.cmlId.split("/").pop()?.trim() ?? row.cmlId;
     const match = /^([A-D])(\d{1,2})$/.exec(tail);
     const x = match ? Number(match[2]) : (i % 10) + 1;
@@ -114,7 +115,12 @@ export function buildLatestPerCml(readings: ReadingResult[]): CmlHeatmapItem[] {
       tActualMm: row.historicalMinimumMm,
       tRequiredMm: row.tRequiredMm,
       verdict: row.disposition,
-      crMmYr: row.governingRateMmYr,
+      crMmYr: governingRateForDisplay(row.governingRateMmYr),
     };
   });
+  const coordinates = new Set(items.map(({ x, y }) => `${x}:${y}`));
+  if (coordinates.size === items.length) return items;
+  // Repeated grid positions across components share a single overview. Give
+  // every point a distinct cell while retaining the natural CML order.
+  return items.map((item, i) => ({ ...item, x: (i % 10) + 1, y: Math.floor(i / 10) + 1 }));
 }

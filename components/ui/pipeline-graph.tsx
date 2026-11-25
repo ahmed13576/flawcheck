@@ -36,7 +36,7 @@ export const PIPELINE_NODES: PipelineNode[] = [
     badge: "Client-Side Ingestion",
     badgeColor: "border-sky-500/30 bg-sky-500/10 text-sky-400",
     standards: "Zenodo 16780668 & CSV Scantlings",
-    invariant: "Pre-allocation 25 MB memory gate. Zero network transmission before evaluation.",
+    invariant: "Raw CSV is parsed in the browser with a 25 MB input cap. Model context can be sent after evaluation.",
     codePath: "lib/ingest/validate.ts",
     description:
       "Validates UT thickness readings, component metadata, and weld surface indications. Aliases auto-map and units normalize before any processing.",
@@ -64,7 +64,7 @@ export const PIPELINE_NODES: PipelineNode[] = [
     badge: "High-Performance AI",
     badgeColor: "border-primary/30 bg-primary/10 text-primary",
     standards: "Nebius Token Factory · NVIDIA Nemotron 3.5 Super VL",
-    invariant: "Domain-scoped prompt contracts. Model synthesizes engineering reasoning without touching math.",
+    invariant: "The configured model supplies a qualitative draft; computed facts and quantities remain separate.",
     codePath: "lib/reasoning/narrative-context.ts",
     description:
       "Runs NVIDIA Nemotron 3.5 Super VL on Nebius Token Factory to analyze metallurgical damage mechanisms, corrosion morphology, and inspection history.",
@@ -74,14 +74,14 @@ export const PIPELINE_NODES: PipelineNode[] = [
     id: "guardrail",
     step: 4,
     label: "Linter Guardrail",
-    sublabel: "Anti-Hallucination AST",
+    sublabel: "Text checks & fallback",
     badge: "Deterministic Gate",
     badgeColor: "border-purple-500/30 bg-purple-500/10 text-purple-400",
     standards: "Strict Citation Allowlist (citations.json)",
-    invariant: "Any sentence mentioning unverified clauses or invented numbers is stripped or retried.",
+    invariant: "Quantity checks run before sentence relay; final text checks can replace a rejected draft with a computed explanation.",
     codePath: "lib/reasoning/lints.ts",
     description:
-      "Validates every model output token against verified clause allowlists. Prevents hallucinations of non-existent code standards or false tolerances.",
+      "Checks numeric quantities, the final verdict label, allowed citation IDs and overlap with bundled reference text. These checks do not prove that a citation supports a claim or that an interpretation is correct. A qualified inspector must review the draft.",
     icon: ShieldCheck,
   },
   {
@@ -89,10 +89,10 @@ export const PIPELINE_NODES: PipelineNode[] = [
     step: 5,
     label: "NDT Report Package",
     sublabel: "Audit Stamp & PDF",
-    badge: "Defensible Output",
+    badge: "Report & Register Pairing",
     badgeColor: "border-green-500/30 bg-green-500/10 text-green-400",
     standards: "API 570-referenced review aid & SHA-256 seal",
-    invariant: "Full dataset bound under cryptographic SHA-256 seal with 4-field inspector sign-off.",
+    invariant: "A SHA-256 digest pairs the canonical register and PDF. The four entered sign-off fields do not authenticate an inspector's identity.",
     codePath: "components/report/pdf-document.tsx",
     description:
       "Generates an auditable PDF/CSV report package rendering top critical CMLs and metadata under a deterministic SHA-256 data fingerprint.",
@@ -138,7 +138,7 @@ export function PipelineGraph({
       </div>
 
       <p className="mt-2 text-xs text-muted-foreground">
-        FlawCheck decouples math from reasoning: deterministic calculations strictly govern engineering limits, while NVIDIA Nemotron 3.5 Super VL on Nebius Token Factory explains damage morphology under strict AST linter guardrails.
+        TypeScript computes the engineering facts. The configured model can add a qualitative draft, checked by text rules and shown separately from the computed numeric explanation. These checks do not replace qualified inspection review.
       </p>
 
       {expanded && (

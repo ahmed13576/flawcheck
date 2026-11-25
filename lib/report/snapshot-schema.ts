@@ -8,7 +8,14 @@
  * field-for-field. Pure boundary module: imports nothing from components/.
  */
 import { z } from "zod";
-import { ALL_READING_FLAGS } from "@/lib/ingest/session";
+import {
+  ALL_READING_FLAGS,
+  MAX_NOTES_LENGTH,
+  MAX_POINT_ID_LENGTH,
+  MAX_PTMT_INDICATIONS,
+  MAX_READING_ID_LENGTH,
+} from "@/lib/ingest/session";
+import { MAX_ROWS } from "@/lib/ingest/validate";
 
 const finite = z.number().refine((n) => Number.isFinite(n), "must be finite");
 
@@ -23,10 +30,10 @@ export const UnitsSchema = z
 
 export const ReportSignOffSchema = z
   .object({
-    name: z.string().min(1),
-    certification: z.string().min(1),
-    date: z.string().min(1),
-    signature: z.string().min(1),
+    name: z.string().min(1).max(200),
+    certification: z.string().min(1).max(200),
+    date: z.string().min(1).max(64),
+    signature: z.string().min(1).max(200),
   })
   .strict();
 
@@ -63,17 +70,17 @@ const OutlierSchema = z
 
 const NextInspectionSchema = z
   .object({
-    date: z.string().min(1),
+    date: z.string().min(1).max(64),
     intervalYears: finite,
   })
   .strict();
 
 export const ReadingResultSchema = z
   .object({
-    readingId: z.string().min(1),
-    location: z.string().min(1),
-    cml: z.string().min(1).optional(),
-    date: z.string().min(1),
+    readingId: z.string().min(1).max(MAX_READING_ID_LENGTH),
+    location: z.string().min(1).max(300),
+    cml: z.string().min(1).max(MAX_POINT_ID_LENGTH).optional(),
+    date: z.string().min(1).max(64),
     tActualMm: finite,
     tPressureMm: finite,
     tStructuralMm: finite,
@@ -85,16 +92,16 @@ export const ReadingResultSchema = z
     crGoverningMmYr: finite.nullable(),
     rlYears: finite.nullable(),
     nextInspection: NextInspectionSchema.nullable(),
-    flags: z.array(ReadingFlagSchema),
+    flags: z.array(ReadingFlagSchema).max(10),
     outlier: OutlierSchema.optional(),
     verdict: VerdictSchema,
-    citations: z.array(z.string().min(1)),
+    citations: z.array(z.string().min(1).max(100)).max(20),
   })
   .strict();
 
 export const PtmIndicationResultSchema = z
   .object({
-    id: z.string().min(1),
+    id: z.string().min(1).max(100),
     method: z.enum(["PT", "MT"]),
     morphology: z.enum(["linear", "rounded"]),
     lengthMm: finite,
@@ -102,10 +109,10 @@ export const PtmIndicationResultSchema = z
     count: finite,
     edgeSeparationMm: finite.nullable(),
     crackSuspect: z.boolean(),
-    description: z.string().optional(),
+    description: z.string().max(1000).optional(),
     verdict: VerdictSchema,
-    detail: z.string().min(1),
-    citationId: z.string().min(1),
+    detail: z.string().min(1).max(1000),
+    citationId: z.string().min(1).max(100),
   })
   .strict();
 
@@ -121,14 +128,16 @@ export const ReportSummarySchema = z
 
 export const ReportSnapshotSchema = z
   .object({
-    evaluatedAt: z.string().min(1),
-    sourceName: z.string().min(1),
+    evaluatedAt: z.string().min(1).max(100),
+    sourceName: z.string().min(1).max(300),
     units: UnitsSchema,
     metadata: ReportMetadataSchema,
     summary: ReportSummarySchema,
-    readings: z.array(ReadingResultSchema),
-    indications: z.array(PtmIndicationResultSchema),
-    notes: z.string(),
+    // Mirrors the ingest row cap: any register the app accepts must be
+    // reportable, or the two limits would contradict each other.
+    readings: z.array(ReadingResultSchema).max(MAX_ROWS),
+    indications: z.array(PtmIndicationResultSchema).max(MAX_PTMT_INDICATIONS),
+    notes: z.string().max(MAX_NOTES_LENGTH),
     signOff: ReportSignOffSchema.nullable().optional(),
   })
   .strict();
@@ -136,7 +145,7 @@ export const ReportSnapshotSchema = z
 export const AuditStepSchema = z
   .object({
     step: z.enum(["extraction", "narrative"]),
-    model: z.string().min(1).nullable(),
+    model: z.string().min(1).max(200).nullable(),
     promptTokens: z.number().int().nullable(),
     completionTokens: z.number().int().nullable(),
     latencyMs: z.number().int().nullable(),
@@ -145,8 +154,8 @@ export const AuditStepSchema = z
 
 export const ReportAuditSchema = z
   .object({
-    evaluatedAt: z.string().min(1),
-    inputHash: z.string().min(1),
+    evaluatedAt: z.string().min(1).max(100),
+    inputHash: z.string().min(1).max(128),
     steps: z.tuple([AuditStepSchema, AuditStepSchema]), // exactly [extraction, narrative]
   })
   .strict();

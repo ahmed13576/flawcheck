@@ -95,14 +95,14 @@ describe("04-01 sign-off persistence on the report snapshot", () => {
     });
   });
 
-  it("a signOff with one empty field parses back with signOff ABSENT (degrade, never throw)", () => {
+  it("retains incomplete sign-off edits on their own snapshot", () => {
     writeReportSnapshot({
       ...BASE_SNAPSHOT,
       signOff: { ...SIGN_OFF, certification: "" },
     });
     const parsed = readReportSnapshot();
     expect(parsed).not.toBeNull();
-    expect(parsed?.signOff).toBeUndefined();
+    expect(parsed?.signOff).toEqual({ ...SIGN_OFF, certification: "" });
     // The rest of the snapshot stays valid.
     expect(parsed?.sourceName).toBe("ut_register_demo.csv");
   });

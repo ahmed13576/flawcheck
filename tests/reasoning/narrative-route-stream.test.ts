@@ -46,7 +46,7 @@ let scriptedThrow: Error | null = null;
 const fakeClient = {
   chat: {
     completions: {
-      create: vi.fn(async () => {
+      create: vi.fn<(body: { messages: { role: string; content: string }[] }) => Promise<ReturnType<typeof streamOf>>>(async () => {
         if (scriptedThrow) throw scriptedThrow;
         if (!scriptedChunks) throw new Error("fixture stream not scripted");
         return streamOf(scriptedChunks);
@@ -112,9 +112,9 @@ function cmlBody(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Lint-passing narrative: only fixture numbers at admitted precisions, allowed cites, correct final line. */
+/** Qualitative AI draft; quantities are shown separately by deterministic code. */
 const PASSING_NARRATIVE =
-  "The measured wall thickness is 6.50 mm against a required 6.35 mm, so the reading sits above the acceptance floor. [[cite:api574_10_5_1_4]] The long-term corrosion rate is 0.300 mm per year, giving a remaining life of 12.4 years. [[cite:api570_7_2]]\nVerdict: ACCEPT.";
+  "The measured wall exceeds the computed requirement for this reading. [[cite:api574_10_5_1_4]] Review the validated history and computed life beside this draft before planning inspection. [[cite:api570_7_2]]\nVerdict: ACCEPT.";
 
 function post(body: unknown): Promise<Response> {
   return POST(
@@ -143,15 +143,39 @@ beforeEach(() => {
   fakeClient.chat.completions.create.mockClear();
   delete process.env.FLAWCHECK_DISABLE_LLM;
   process.env.NEBIUS_API_KEY = "fixture-key";
+  vi.stubEnv("NEBIUS_MODEL_REASONING", "fixture-reasoning-model");
+  vi.stubEnv("NEBIUS_MODEL_EXTRACTION", "fixture-extraction-model");
 });
 
 afterEach(() => {
   delete process.env.FLAWCHECK_DISABLE_LLM;
   delete process.env.NEBIUS_API_KEY;
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
 describe("POST /api/reasoning/narrative — enabled path", () => {
+  it("serves the computed explanation without a provider call when history has no validated rate", async () => {
+    const frames = await framesOf(await post(cmlBody({ reading: { ...READING, crGoverningMmYr: 0, flags: ["insufficient_history"] } })));
+    expect(frames).toContainEqual(expect.objectContaining({ type: "fallback", reason: "insufficient_history" }));
+    expect(fakeClient.chat.completions.create).not.toHaveBeenCalled();
+  });
+  it.each([
+    "The corrosion rate is 6.50 mm per year. ",
+    "The remaining life is 6.35 mm. ",
+    "The measured corrosion rate is 0.000 mm per year. ",
+    "The corrosion rate is six point five millimetres per year. ",
+    "The remaining life is half a year. ",
+    "The remaining life is a dozen years. ",
+    "The remaining life is a third of a year. ",
+    "The remaining life is ½ year. ",
+  ])("withholds numeric AI claims even when the number exists elsewhere in the facts: %s", async (claim) => {
+    scriptedChunks = [{ choices: [{ delta: { content: `${claim}\nVerdict: ACCEPT.` } }] }];
+    const frames = await framesOf(await post(cmlBody()));
+    expect(frames.some(f => f?.type === "rejected")).toBe(true);
+    expect(frames.filter(f => f?.type === "delta")).toEqual([]);
+    expect(frames.some(f => f?.type === "usage")).toBe(false);
+  });
   it("(a) relays a lint-passing narrative with exactly one usage frame then [DONE]", async () => {
     scriptedChunks = [
       { choices: [{ delta: { content: PASSING_NARRATIVE.slice(0, 60) } }] },
@@ -160,6 +184,10 @@ describe("POST /api/reasoning/narrative — enabled path", () => {
     ];
     const res = await post(cmlBody());
     expect(res.status).toBe(200);
+    const [outbound] = fakeClient.chat.completions.create.mock.calls[0];
+    const userPrompt = outbound.messages.find((message) => message.role === "user")?.content;
+    expect(userPrompt).toContain('"thickness_band":"accept"');
+    expect(userPrompt?.replace(/\[\[cite:[a-z0-9_]+\]\]/g, "")).not.toMatch(/\p{N}/u);
     const frames = await framesOf(res);
     expect(frames[frames.length - 1]).toBeNull(); // [DONE] sentinel parses null
     const deltas = frames.filter((f) => f?.type === "delta");
@@ -177,7 +205,7 @@ describe("POST /api/reasoning/narrative — enabled path", () => {
   it("(b) never relays a mid-stream sentence with an invented number — rejected(numeric_lint) + fallback, no usage", async () => {
     const invented = "The local scraping loss is 2.75 mm deep near the support.";
     scriptedChunks = [
-      { choices: [{ delta: { content: "The measured wall thickness is 6.50 mm against a required 6.35 mm. " } }] },
+      { choices: [{ delta: { content: "Review the measured wall against the computed requirement. " } }] },
       { choices: [{ delta: { content: invented + " " } }] },
       { choices: [{ delta: { content: "Verdict: ACCEPT." } }] },
     ];

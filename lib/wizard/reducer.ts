@@ -23,8 +23,9 @@
  * - navigation: set-screen (back only), reset
  */
 import { buildCells, tokenize, type CsvParseError } from "@/lib/ingest/csv";
-import { autoGuess, csvThicknessUnitFromHeader } from "@/lib/ingest/map";
+import { autoGuess, csvThicknessUnitFromHeader, normalizeHeader } from "@/lib/ingest/map";
 import { groupByCml } from "@/lib/ingest/group";
+import { ambiguityIssues } from "@/lib/ingest/ambiguity";
 import {
   assertFileBytes,
   buildParsedRows,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/ingest/validate";
 import {
   assertUnitsDeclared,
+  MAX_PTMT_INDICATIONS,
   type ComponentMetadata,
   type EvaluationResults,
   type EvaluationSession,
@@ -44,7 +46,8 @@ import {
   type Unit,
 } from "@/lib/ingest/session";
 import { evaluate, toMm, type EvaluateOptions } from "@/lib/calc";
-import { createDemoSession, DEMO_METADATA } from "@/lib/demo/demo-scenario";
+import { indicationProblem } from "@/lib/calc/ptmt";
+import { createDemoSession, DEMO_METADATA, unchangedDemoScope } from "@/lib/demo/demo-scenario";
 import { tracerSampleCsv } from "@/lib/demo/fixtures/tracer-sample";
 
 /** Injectable engine call (tests stub this to force the failure path). */
@@ -85,6 +88,7 @@ export type MetadataDraftField =
 export type MetadataDraft = Record<MetadataDraftField, string>;
 
 export interface WizardUiState {
+  legacyDemoNeedsReload: boolean;
   screen: Screen;
   parsing: { filename: string } | null;
   ingestError: IngestError | null;
@@ -266,6 +270,7 @@ export function createInitialSession(): EvaluationSession {
 }
 
 const INITIAL_UI: WizardUiState = {
+  legacyDemoNeedsReload: false,
   screen: 1,
   parsing: null,
   ingestError: null,
@@ -297,12 +302,44 @@ export function createInitialState(): WizardState {
  *   fall back to the session metadata value.
  */
 export function validateSession(session: EvaluationSession, draft?: MetadataDraft): RowIssue[] {
-  const odRaw = draft ? draftNumber(draft.od) : session.metadata.od;
+  const effectiveDraft = draft ?? ("ui" in session ? (session as WizardState).ui.metadataDraft : undefined);
+  const odRaw = effectiveDraft ? draftNumber(effectiveDraft.od) : session.metadata.od;
   const od = odRaw !== null ? toMm(odRaw, session.units.metadata) : 0;
-  return rowIssues(session.rows, session.mapping, {
+  const basic = rowIssues(session.rows, session.mapping, {
     odMm: od > 0 ? od : 0,
     csvThicknessUnit: session.units.csvThickness,
+    warnOnDuplicateIds: false,
   });
+  const metadata = effectiveDraft ? metadataFromDraft(effectiveDraft) : session.metadata;
+  const frozenFull = metadata !== null && unchangedDemoScope({ ...session, metadata }) === "full";
+  const usedHeaders = new Set(Object.values(session.mapping));
+  const seenHeaders = new Set<string>();
+  const duplicateHeaders = new Set<string>();
+  for (const header of session.csv.headers) {
+    if (seenHeaders.has(header) && (usedHeaders.has(header) || normalizeHeader(header) === "gridposition")) {
+      duplicateHeaders.add(header);
+    }
+    seenHeaders.add(header);
+  }
+  return [
+    ...Array.from(duplicateHeaders, (header): RowIssue => ({
+      row: 1,
+      field: header,
+      severity: "error",
+      message: `Column “${header}” appears more than once. Give each source column a unique name and upload the corrected CSV.`,
+    })),
+    ...basic,
+    ...ambiguityIssues(session.rows, session.mapping, session.units.csvThickness, { frozenSameDayWarning: frozenFull }),
+  ];
+}
+
+function revalidated(state: WizardState): WizardState {
+  return { ...state, ui: { ...state.ui, rowIssues: validateSession(state, state.ui.metadataDraft) } };
+}
+
+export function unchangedWizardDemoScope(state: WizardState) {
+  const metadata = metadataFromDraft(state.ui.metadataDraft);
+  return metadata ? unchangedDemoScope({ ...state, metadata }) : null;
 }
 
 export interface MetadataProblem {
@@ -418,20 +455,23 @@ export interface Blockers {
   rowWarnings: number;
   unmappedRequired: TargetField[];
   metadataProblems: MetadataProblem[];
+  ptmtProblems: number;
   unitsUndeclared: boolean;
 }
 
 export function blockingChecks(state: WizardState): Blockers {
-  const rowErrors = state.ui.rowIssues.filter((i) => i.severity === "error").length;
-  const rowWarnings = state.ui.rowIssues.filter((i) => i.severity === "warning").length;
+  const currentIssues = validateSession(state, state.ui.metadataDraft);
+  const rowErrors = currentIssues.filter((i) => i.severity === "error").length;
+  const rowWarnings = currentIssues.filter((i) => i.severity === "warning").length;
   const unmappedRequired = REQUIRED_FIELDS.filter((f) => !state.mapping[f]);
   const metadata = metadataProblems(state.ui.metadataDraft);
+  const ptmtProblems = state.ptmt.indications.filter(indicationProblem).length;
   // UI-12: the session types declare units non-null; a null here means an
   // undeclared input reached the store. The gate refuses before evaluation.
   const unitsView = state.units as { csvThickness: Unit | null; metadata: Unit | null };
   const unitsUndeclared =
     unitsView.csvThickness == null || unitsView.metadata == null;
-  return { rowErrors, rowWarnings, unmappedRequired, metadataProblems: metadata, unitsUndeclared };
+  return { rowErrors, rowWarnings, unmappedRequired, metadataProblems: metadata, ptmtProblems, unitsUndeclared };
 }
 
 export function hasBlockers(blockers: Blockers): boolean {
@@ -439,6 +479,7 @@ export function hasBlockers(blockers: Blockers): boolean {
     blockers.rowErrors > 0 ||
     blockers.unmappedRequired.length > 0 ||
     blockers.metadataProblems.length > 0 ||
+    blockers.ptmtProblems > 0 ||
     blockers.unitsUndeclared
   );
 }
@@ -687,14 +728,10 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     }
 
     case "set-screen":
-      // Forward navigation happens only through parse/run-evaluation success;
-      // set-screen serves back-links (2->1, 3->2), the lost-state redirect,
-      // and re-advancing from Screen 1 to Screen 2 when rows are already loaded (CR-04).
       if (action.screen > state.ui.screen) {
-        if (state.ui.screen === 1 && action.screen === 2 && state.csv.rowCount > 0) {
-          return { ...state, ui: { ...state.ui, screen: 2 } };
-        }
-        return state;
+        const canReview = action.screen === 2 && state.csv.rowCount > 0;
+        const canReopenResults = action.screen === 3 && state.results !== null;
+        if (!canReview && !canReopenResults) return state;
       }
       return { ...state, ui: { ...state.ui, screen: action.screen } };
 
@@ -768,13 +805,14 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     }
 
     case "set-ptmt-notes":
-      return {
+      return revalidated({
         ...state,
         ptmt: { ...state.ptmt, notes: action.notes },
         results: null,
-      };
+      });
 
     case "add-indication": {
+      if (state.ptmt.indications.length >= MAX_PTMT_INDICATIONS) return state;
       const indication: PtmIndication = {
         id: nextIndicationId(state.ptmt.indications),
         method: "PT",
@@ -786,15 +824,15 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
         crackSuspect: false,
         description: "",
       };
-      return {
+      return revalidated({
         ...state,
         ptmt: { ...state.ptmt, indications: [...state.ptmt.indications, indication] },
         results: null,
-      };
+      });
     }
 
     case "update-indication":
-      return {
+      return revalidated({
         ...state,
         ptmt: {
           ...state.ptmt,
@@ -803,17 +841,17 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
           ),
         },
         results: null,
-      };
+      });
 
     case "remove-indication":
-      return {
+      return revalidated({
         ...state,
         ptmt: {
           ...state.ptmt,
           indications: state.ptmt.indications.filter((ind) => ind.id !== action.id),
         },
         results: null,
-      };
+      });
 
     case "evaluation-start":
       return {
@@ -824,7 +862,8 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "run-evaluation": {
       // UI-23 / ING-05: the gate chain runs BEFORE the engine can be reached.
       const blockers = blockingChecks(state);
-      if (hasBlockers(blockers)) return state;
+      const currentIssues = validateSession(state, state.ui.metadataDraft);
+      if (hasBlockers(blockers)) return { ...state, results: null, ui: { ...state.ui, rowIssues: currentIssues, evaluating: false, evaluationError: "Resolve the input errors before evaluation." } };
 
       const evaluateFn = action.evaluateFn ?? evaluate;
       try {
@@ -834,20 +873,10 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
         const metadata = metadataFromDraft(state.ui.metadataDraft);
         if (!metadata) return state;
 
-        const errorRows = new Set(
-          state.ui.rowIssues.filter((i) => i.severity === "error").map((i) => i.row),
-        );
-        const validRows = state.rows.filter((row) => !errorRows.has(row.row));
-        const inputs = groupByCml(validRows, state.mapping, {
+        const inputs = groupByCml(state.rows, state.mapping, {
           csvThicknessUnit: state.units.csvThickness,
         });
-        const options: EvaluateOptions = {
-          // Incomplete indication rows (dimension still 0) are not indications
-          // yet — only fully entered ones triage.
-          ptmtIndications: state.ptmt.indications.filter(
-            (ind) => ind.lengthMm > 0 && ind.widthMm > 0,
-          ),
-        };
+        const options: EvaluateOptions = { ptmtIndications: state.ptmt.indications };
         const results: EvaluationResults = evaluateFn(inputs, metadata, state.units, options);
         return {
           ...state,
@@ -857,6 +886,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
             ...state.ui,
             evaluating: false,
             evaluationError: null,
+            rowIssues: currentIssues,
             // Data-source footnote timestamp — captured by the UI layer at
             // run time, never Date.now inside lib/calc (purity).
             evaluatedAt: new Date().toISOString(),
@@ -880,8 +910,15 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "reset":
       return createInitialState();
 
-    case "restore-session":
-      return action.state;
+    case "restore-session": {
+      // A historical report-only view has no raw input to re-evaluate. Export
+      // validation for that view is handled separately; never invent rows.
+      if (action.state.rows.length === 0) return action.state;
+      const restored = revalidated(action.state);
+      return hasBlockers(blockingChecks(restored))
+        ? { ...restored, results: null, ui: { ...restored.ui, screen: 2, evaluating: false, evaluatedAt: null } }
+        : restored;
+    }
 
     default:
       return state;

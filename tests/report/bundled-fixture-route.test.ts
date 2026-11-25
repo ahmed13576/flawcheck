@@ -39,4 +39,18 @@ describe("bundled fixture through production report routes", () => {
     expect(body.at(-1)).toBe(10);
     expect(body.at(-2)).not.toBe(10);
   });
+
+  it("exports identical canonical disposition and seal for equivalent gauge units", async () => {
+    const snapshot = productionSnapshot();
+    const reading = { ...snapshot.readings[0], tActualMm: 2.05, tPressureMm: 2, tStructuralMm: 2, tRequiredMm: 2, flags: [], verdict: "re_check" };
+    const outputs = await Promise.all(([ ["mm", 1], ["in", 25.4], ["mils", 0.0254] ] as const).map(async ([unit, scale]) => {
+      const converted = { ...snapshot, readings: [reading], units: { ...snapshot.units, metadata: unit }, metadata: { ...snapshot.metadata, gaugeUncertainty: 0.1 / scale } };
+      const res = await csvPost(new Request("http://localhost/api/report/csv", { method: "POST", body: JSON.stringify(converted) }));
+      expect(res.status).toBe(200);
+      return { csv: await res.text(), seal: res.headers.get("x-flawcheck-csv-sha256") };
+    }));
+    expect(outputs[0].csv).toContain(",re_check,");
+    expect(outputs[1]).toEqual(outputs[0]);
+    expect(outputs[2]).toEqual(outputs[0]);
+  });
 });

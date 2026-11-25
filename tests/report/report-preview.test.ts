@@ -20,6 +20,7 @@ import {
   citationRef,
   earliestNextInspection,
 } from "@/components/report/report-document";
+import { evaluateIndication } from "@/lib/calc/ptmt";
 import type { ReportSnapshot } from "@/lib/report/session-snapshot";
 import type { ReadingResult } from "@/lib/ingest/session";
 
@@ -111,10 +112,10 @@ const FIXTURE_SNAPSHOT: ReportSnapshot = {
   notes: "",
 };
 
-function renderReport(): string {
+function renderReport(snapshot = FIXTURE_SNAPSHOT): string {
   return renderToStaticMarkup(
     createElement(ReportDocument, {
-      snapshot: FIXTURE_SNAPSHOT,
+      snapshot,
       generatedAt: "2026-09-27T09:00:00Z",
     }),
   );
@@ -123,8 +124,8 @@ function renderReport(): string {
 describe("FS-12 locked /report preview — chrome and gating", () => {
   it("renders the exact preview banner and the light appearance attribute", () => {
     const markup = renderReport();
-    expect(markup).toContain("Report ready");
-    expect(markup).toContain("Sign off to enable PDF export and printing.");
+    expect(markup).toContain("Draft report");
+    expect(markup).toContain("Complete all four sign-off fields to download");
     expect(markup).toContain('data-appearance="light"');
     expect(markup).toContain("Printable inspection report");
   });
@@ -138,21 +139,26 @@ describe("FS-12 locked /report preview — chrome and gating", () => {
     expect(markup).toContain("ut_register_demo.csv");
   });
 
-  it("renders Download PDF and Print report DISABLED with the sign-off note", () => {
+  it("keeps downloads locked and explains that unsigned printing is a draft", () => {
     const markup = renderReport();
-    for (const label of ["Download PDF", "Print report"]) {
+    for (const label of ["Download PDF", "Download CSV"]) {
       const idx = markup.indexOf(label);
       expect(idx).toBeGreaterThan(-1);
       expect(markup.slice(Math.max(0, idx - 300), idx)).toContain("disabled");
     }
-    expect(markup).toContain("Available after inspector sign-off");
+    expect(markup).toContain("You can print a draft now.");
     expect(markup).toContain("Back to results");
   });
 
-  it('owns PDF + print (04-03): the page now wires window.print and the PDF fetch', () => {
-    const src = readFileSync('app/report/page.tsx', 'utf8');
-    expect(src).toContain('window.print');
-    expect(src).toContain('/api/report/pdf');
+  it("keeps historical reports readable and disables their sign-off and print controls", () => {
+    const html = renderToStaticMarkup(createElement(ReportDocument, {
+      snapshot: FIXTURE_SNAPSHOT,
+      exportEnabled: false,
+      onPrint: () => undefined,
+    }));
+    expect(html).toContain("Saved preview only");
+    expect(html).toMatch(/<fieldset disabled=""/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Print report<\/button>/);
   });
 });
 
@@ -235,6 +241,26 @@ describe("FS-12 clause citation invariant (allowlist renderer)", () => {
     expect(markup).toContain("requires Level 2/3 inspector evaluation");
   });
 
+  it("shows the assessed shape and recorded crack suspicion beside the dimensional verdict", () => {
+    const indication = {
+      ...FIXTURE_SNAPSHOT.indications[0],
+      lengthMm: 2,
+      widthMm: 1.9,
+      crackSuspect: true,
+    };
+    const assessed = { ...indication, ...evaluateIndication(indication) };
+    const markup = renderReport({
+      ...FIXTURE_SNAPSHOT,
+      readings: [FIXTURE_SNAPSHOT.readings[0]],
+      indications: [assessed],
+    });
+
+    expect(assessed.verdict).toBe("accept");
+    expect(markup).toContain("Rounded (entered as linear)");
+    expect(markup).toContain("Suspected crack. Have a qualified inspector review this indication.");
+    expect(markup).toContain("Suspected cracks still require qualified inspector review.");
+  });
+
   it("an all-accept session renders the single muted placeholder line", () => {
     const allAccept: ReportSnapshot = {
       ...FIXTURE_SNAPSHOT,
@@ -270,6 +296,25 @@ describe("FS-12 sign-off is non-functional in Phase 3", () => {
     // unit assumption + audit appendix land in the document
     expect(markup).toContain("All values converted to mm (canonical).");
     expect(markup).toContain("Audit appendix");
+  });
+
+  it("prints all entered sign-off values as wrapping text instead of form controls", () => {
+    const signOff = {
+      name: "Example Inspector",
+      certification: "Fictional-L2-001",
+      date: "2026-11-23",
+      signature: "Synthetic signature ".repeat(9).trim(),
+    };
+    const markup = renderToStaticMarkup(
+      createElement(ReportDocument, { snapshot: FIXTURE_SNAPSHOT, signOff }),
+    );
+    const printedFields = markup.match(/<dl class="hidden[^>]*print:grid[^>]*>(.*?)<\/dl>/)?.[1];
+
+    expect(markup).toMatch(/<fieldset class="[^"]*print:hidden"/);
+    expect(printedFields).toContain("overflow-wrap:anywhere");
+    for (const value of Object.values(signOff)) {
+      expect(printedFields).toContain(value);
+    }
   });
 });
 

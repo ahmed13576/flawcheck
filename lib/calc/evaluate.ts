@@ -222,8 +222,8 @@ export function evaluate(
 
   const indications: PtmIndicationResult[] = (options.ptmtIndications ?? []).map(
     (indication) => {
-      const result = evaluateIndication(indication);
-      return { ...indication, ...result };
+      const { verdict, detail, citationId } = evaluateIndication(indication);
+      return { ...indication, verdict, detail, citationId };
     },
   );
 
