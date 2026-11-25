@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { FolioChartTablePages } from "@/components/folio/FolioChartTablePages";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
 import type { OlsRegressionResult, ScatterPoint } from "@/lib/analytics/folio";
@@ -204,8 +205,41 @@ export function Spread09Scatter({
             <FolioFigureCaption
               figureNumber="09"
               title="CML minimum thickness vs governing corrosion rate scatter with OLS trendline"
-              sourceNote="Click any point to select and cross-highlight that CML in Spread 10."
-            />
+              sourceNote="Select a point or its data table button to open its readings in Spread 10."
+            >
+              {points.length > 0 && (
+                <FolioChartTablePages count={points.length}>
+                  {(start, end) => (
+                    <table className="data-table" aria-label="Scatter plot readings by CML">
+                      <thead>
+                        <tr>
+                          <th scope="col">CML</th>
+                          <th scope="col">Minimum (mm)</th>
+                          <th scope="col">Rate (mm/yr)</th>
+                          <th scope="col">Remaining life (years)</th>
+                          <th scope="col">Verdict</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {points.slice(start, end).map((point) => (
+                          <tr key={point.cmlId}>
+                            <td>
+                              <button className="underline" type="button" onClick={() => onSelectCml(point.cmlId)}>
+                                {point.cmlId}
+                              </button>
+                            </td>
+                            <td>{formatFixed(point.xThicknessMm, 2)}</td>
+                            <td>{formatFixed(point.yRateMmYr, 3)}</td>
+                            <td>{point.remainingLifeYears === null ? "—" : formatFixed(point.remainingLifeYears, 1)}</td>
+                            <td>{verdictLabel(point.disposition)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </FolioChartTablePages>
+              )}
+            </FolioFigureCaption>
           </div>
         </div>
       </div>

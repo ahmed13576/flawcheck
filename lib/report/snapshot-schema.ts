@@ -138,6 +138,7 @@ export const ReportSnapshotSchema = z
     readings: z.array(ReadingResultSchema).max(MAX_ROWS),
     indications: z.array(PtmIndicationResultSchema).max(MAX_PTMT_INDICATIONS),
     notes: z.string().max(MAX_NOTES_LENGTH),
+    frozenFullBenchmark: z.literal(true).optional(),
     signOff: ReportSignOffSchema.nullable().optional(),
   })
   .strict();

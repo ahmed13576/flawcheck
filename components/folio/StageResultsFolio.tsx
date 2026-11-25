@@ -1,10 +1,13 @@
 "use client";
 
+import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
+
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { FileText, Search } from "lucide-react";
 import { FolioCsvExport } from "@/components/folio/FolioCsvExport";
 import { useWizard } from "@/components/wizard/wizard-context";
+import { cmlIdentity } from "@/lib/analytics/adapters";
 import { toMm } from "@/lib/calc/units";
 import { unchangedWizardDemoScope } from "@/lib/wizard/reducer";
 import { ReasoningProvider, useReasoning } from "@/components/wizard/reasoning-context";
@@ -17,7 +20,6 @@ import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { filterReadings, FILTER_RESET_PAGE, type ResultsTab } from "@/components/wizard/screen-results";
 import { formatEvaluatedAt } from "@/lib/wizard/format";
 import {
-  buildCurrentReportSnapshot,
   rememberReportSnapshot,
 } from "@/lib/report/session-snapshot";
 import { buildAuditSteps, computeInputHash, writeReportAudit } from "@/lib/report/audit";
@@ -179,8 +181,10 @@ function StatusRegion() {
 
 export function StageResultsFolio({
   onOpenReport,
+  onOpenRegister,
 }: {
   onOpenReport: () => void;
+  onOpenRegister: () => void;
 }) {
   const { state, dispatch } = useWizard();
   const results = state.results;
@@ -189,6 +193,7 @@ export function StageResultsFolio({
   const [selectedCmlId, setSelectedCmlId] = useState<string | null>(null);
   const [tab, setTab] = useState<ResultsTab>("all");
   const [query, setQuery] = useState("");
+  const [chartFilter, setChartFilter] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [unresolvedCitations, setUnresolvedCitations] = useState<Set<string>>(new Set());
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -231,8 +236,14 @@ export function StageResultsFolio({
   );
 
   const visibleReadings = useMemo(
-    () => (results ? filterReadings(results.readings, tab, query) : []),
-    [results, tab, query],
+    () => {
+      if (!results) return [];
+      const rows = chartFilter === null
+        ? results.readings
+        : results.readings.filter((reading) => cmlIdentity(reading) === chartFilter);
+      return filterReadings(rows, tab, query);
+    },
+    [results, tab, query, chartFilter],
   );
   const readingIndex = useMemo(
     () =>
@@ -270,7 +281,7 @@ export function StageResultsFolio({
   }
 
   const handleSaveReview = () => {
-    const snapshot = buildCurrentReportSnapshot(state, state.ui.evaluatedAt);
+    const snapshot = buildCurrentReportSnapshot(state);
     if (!snapshot) return;
     const saved = rememberReportSnapshot(snapshot);
     setSaveNotice(saved ? "Saved — this session only" : "Storage unavailable. This review stays available until you reload or close the app.");
@@ -280,19 +291,23 @@ export function StageResultsFolio({
 
   const jumpAndHighlightCml = (cmlId: string) => {
     setSelectedCmlId(cmlId);
-    setQuery(cmlId);
+    setQuery("");
+    setChartFilter(cmlId);
     setTab("all");
     dispatch({ type: "set-page", page: FILTER_RESET_PAGE });
-    const el = document.getElementById("spread-10");
-    if (el) el.scrollIntoView({ behavior: "smooth" });
+    onOpenRegister();
   };
 
   const selectCmlInTable = (cmlId: string | null) => {
     setSelectedCmlId(cmlId);
-    if (!cmlId) return;
+    setChartFilter(null);
+    if (!cmlId) {
+      if (chartFilter) dispatch({ type: "set-page", page: FILTER_RESET_PAGE });
+      return;
+    }
     setTab("all");
     setQuery("");
-    const idx = results.readings.findIndex((r) => (r.cml ?? r.location) === cmlId);
+    const idx = results.readings.findIndex((reading) => cmlIdentity(reading) === cmlId);
     if (idx >= 0) {
       const targetPage = Math.floor(idx / RESULTS_PAGE_SIZE) + 1;
       dispatch({ type: "set-page", page: targetPage });
@@ -376,7 +391,7 @@ export function StageResultsFolio({
               </h2>
               <div className="flex flex-wrap items-center gap-2">
                 <FolioCsvExport evaluatedAt={state.ui.evaluatedAt}
-                  getSnapshot={() => buildCurrentReportSnapshot(state, state.ui.evaluatedAt)} />
+                  getSnapshot={() => buildCurrentReportSnapshot(state)} />
                 <button
                   type="button"
                   onClick={() => {
@@ -428,10 +443,16 @@ export function StageResultsFolio({
               {selectedCmlId ? (
                 <button
                   type="button"
-                  onClick={() => setSelectedCmlId(null)}
+                  onClick={() => {
+                    setSelectedCmlId(null);
+                    if (chartFilter) {
+                      setChartFilter(null);
+                      dispatch({ type: "set-page", page: FILTER_RESET_PAGE });
+                    }
+                  }}
                   className="seg-btn"
                 >
-                  Highlighted: {selectedCmlId} ×
+                  {chartFilter ? "Filtered to" : "Highlighted"}: {selectedCmlId} ×
                 </button>
               ) : null}
             </div>
@@ -445,6 +466,10 @@ export function StageResultsFolio({
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
+                  if (chartFilter) {
+                    setChartFilter(null);
+                    setSelectedCmlId(null);
+                  }
                   dispatch({ type: "set-page", page: FILTER_RESET_PAGE });
                 }}
                 className="text-input pl-9"

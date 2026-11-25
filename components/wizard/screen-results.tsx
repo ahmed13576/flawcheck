@@ -1,5 +1,7 @@
 "use client";
 
+import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
+
 /**
  * Screen 3 — Evaluation Results, read-only, Flowstep restyle (03-00b Task 1,
  * flowstep-gui/Screen 3.png binding layout): hero card + 4 KPI stat cards fed
@@ -33,7 +35,6 @@ import { formatEvaluatedAt } from "@/lib/wizard/format";
 import { Button } from "@/components/ui/button";
 import { PipelineGraph } from "@/components/ui/pipeline-graph";
 import {
-  buildReportSnapshot,
   writeReportSnapshot,
 } from "@/lib/report/session-snapshot";
 import {
@@ -635,7 +636,7 @@ export function ScreenResults() {
   }
 
   const handleSaveReview = () => {
-    const snapshot = buildReportSnapshot(state, state.ui.evaluatedAt);
+    const snapshot = buildCurrentReportSnapshot(state);
     if (snapshot) writeReportSnapshot(snapshot);
   };
 

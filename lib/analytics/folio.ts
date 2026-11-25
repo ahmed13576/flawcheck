@@ -30,7 +30,7 @@ export interface FolioHeroMetrics {
   acceptCount: number;
   reCheckCount: number;
   failCount: number;
-  compliancePct: number;
+  acceptPct: number;
   governingCmlId: string;
   minObservedMm: number;
   maxCrMmYr: number | null;
@@ -51,7 +51,7 @@ export function buildHeroMetrics(
   const summaries = buildCmlSummaries(results.readings, toMm(metadata.gaugeUncertainty, metadataUnit));
   const total = results.summary.total;
   const acceptCount = results.summary.accept;
-  const compliancePct = total > 0 ? roundTo((acceptCount / total) * 100, 1) : 0;
+  const acceptPct = total > 0 ? roundTo((acceptCount / total) * 100, 1) : 0;
 
   let minObservedMm = 0;
   let governingCmlId = "—";
@@ -87,7 +87,7 @@ export function buildHeroMetrics(
     acceptCount,
     reCheckCount: results.summary.reCheck,
     failCount: results.summary.fail,
-    compliancePct,
+    acceptPct,
     governingCmlId,
     minObservedMm,
     maxCrMmYr: maxCr,
@@ -529,7 +529,7 @@ export function buildWaffleAndFlags(
   const segments: WaffleSegment[] = [
     {
       id: "nominal",
-      label: "Accept (Meets Code Min)",
+      label: "Accept",
       count: nominalCount,
       pct: totalCmls > 0 ? roundTo((nominalCount / totalCmls) * 100, 1) : 0,
       cellsCount: floored[0],

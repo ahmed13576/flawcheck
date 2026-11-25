@@ -23,11 +23,11 @@ const TARGET_FIELDS: Array<{
   required: boolean;
   hint?: string;
 }> = [
-  { field: "readingId", label: "Reading ID", required: true, hint: "Required reading identifier." },
+  { field: "readingId", label: "Reading ID", required: true, hint: "Use a unique ID for each reading across the entire file." },
   { field: "measuredThickness", label: "Measured Thickness", required: true, hint: "Required measured value." },
   { field: "measurementDate", label: "Measurement Date", required: true, hint: "Required inspection date." },
-  { field: "tInitial", label: "Original / Initial Thickness (t-initial)", required: false },
-  { field: "tPrevious", label: "Previous Thickness (t-previous)", required: false },
+  { field: "tInitial", label: "Original / Initial Thickness (t-initial)", required: false, hint: "Leave blank on the earliest dated row. Later values must match the first dated reading for that point." },
+  { field: "tPrevious", label: "Previous Thickness (t-previous)", required: false, hint: "Leave blank on the earliest dated row. Later values must match the preceding dated reading for that point." },
   { field: "tank", label: "Tank / Location", required: false },
 ];
 

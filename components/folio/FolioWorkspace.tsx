@@ -1,5 +1,7 @@
 "use client";
 
+import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
+
 import {
   useCallback,
   useEffect,
@@ -10,7 +12,7 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import { useWizard } from "@/components/wizard/wizard-context";
-import { buildCurrentReportSnapshot, rememberReportSnapshot } from "@/lib/report/session-snapshot";
+import { rememberReportSnapshot } from "@/lib/report/session-snapshot";
 import { citationRef } from "@/lib/report/content";
 import {
   DEFAULT_FOLIO_THEME,
@@ -110,7 +112,7 @@ function FolioColophon() {
           <div className="colophon-col">
             <span className="micro-upper">Keyboard &amp; Print</span>
             <p>Press G for 12-column grid · J / K to step Spreads 01–10</p>
-            <p>7 contrast-checked themes via Control panel · Print CSS isolated</p>
+            <p>7 themes via Control panel · Print CSS isolated</p>
           </div>
         </div>
       </div>
@@ -159,7 +161,7 @@ export function FolioWorkspace() {
   const results = state.results;
   useEffect(() => {
     if (!results || results.readings.length === 0) return;
-    const snapshot = buildCurrentReportSnapshot(state, state.ui.evaluatedAt);
+    const snapshot = buildCurrentReportSnapshot(state);
     if (snapshot) rememberReportSnapshot(snapshot);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results, state.ui.evaluatedAt]);
@@ -295,6 +297,7 @@ export function FolioWorkspace() {
         {currentStage === 3 && (
           <StageResultsFolio
             onOpenReport={() => setReportFor(evaluatedAt)}
+            onOpenRegister={() => jumpToSpread(9)}
           />
         )}
         {currentStage === 4 && (
@@ -306,7 +309,7 @@ export function FolioWorkspace() {
           />
         )}
       </main>
-  ), [currentStage, dispatch, evaluatedAt]);
+  ), [currentStage, dispatch, evaluatedAt, jumpToSpread]);
 
   return (
     <div className="folio-root" data-theme={theme} data-stage={currentStage}>

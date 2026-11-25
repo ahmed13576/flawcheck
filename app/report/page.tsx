@@ -1,12 +1,13 @@
 "use client";
 
+import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
+
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ReportPreview } from "@/components/report/report-preview";
 import { readSavedEvaluationForReport } from "@/components/wizard/wizard-context";
 import {
-  buildCurrentReportSnapshot,
-  matchesReportEvaluation,
+  reconcileReportSnapshot,
   readReportSnapshot,
 } from "@/lib/report/session-snapshot";
 
@@ -18,8 +19,9 @@ function readPreview() {
   const snapshot = readReportSnapshot();
   if (!snapshot) return null;
   const wizard = readSavedEvaluationForReport();
-  const current = wizard && buildCurrentReportSnapshot(wizard, wizard.ui.evaluatedAt);
-  return { snapshot, exportEnabled: matchesReportEvaluation(snapshot, current) };
+  const current = wizard && buildCurrentReportSnapshot(wizard);
+  const matching = reconcileReportSnapshot(snapshot, current);
+  return { snapshot: matching ?? snapshot, exportEnabled: matching !== null };
 }
 
 /** A saved report can still be read after the source session becomes unavailable. */

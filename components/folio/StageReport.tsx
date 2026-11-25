@@ -1,17 +1,17 @@
+import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
 import { useState } from "react";
 import { ReportPreview } from "@/components/report/report-preview";
 import { useWizard } from "@/components/wizard/wizard-context";
 import {
-  buildCurrentReportSnapshot,
-  matchesReportEvaluation,
+  reconcileReportSnapshot,
   readReportSnapshot,
 } from "@/lib/report/session-snapshot";
 
 export function StageReport({ onBackToResults }: { onBackToResults: () => void }) {
   const { state } = useWizard();
-  const current = buildCurrentReportSnapshot(state, state.ui.evaluatedAt);
+  const current = buildCurrentReportSnapshot(state);
   const [saved] = useState(readReportSnapshot);
-  const snapshot = matchesReportEvaluation(saved, current) ? saved : current ?? saved;
+  const snapshot = reconcileReportSnapshot(saved, current) ?? current ?? saved;
 
   if (!snapshot) {
     return (

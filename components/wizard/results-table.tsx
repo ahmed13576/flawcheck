@@ -507,7 +507,7 @@ export function ResultsTable({
                         <>
                           <span>—</span>
                           {rl.subText && (
-                            <span className="block text-xs font-normal text-[#a3a3a3]">
+                            <span className="block text-xs font-normal text-muted-foreground">
                               {rl.subText}
                             </span>
                           )}
@@ -535,7 +535,7 @@ export function ResultsTable({
                             {`(interval ${next.intervalYears.toFixed(1)} yr)`}
                           </span>
                           {next.date < TODAY && (
-                            <span className="text-xs text-amber-500 block">(past due)</span>
+                            <span className="text-xs text-[var(--status-recheck,var(--recheck))] block">(past due)</span>
                           )}
                         </>
                       ) : (

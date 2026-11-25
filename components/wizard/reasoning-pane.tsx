@@ -417,7 +417,7 @@ export function ReasoningPane({
           </span>
         )}
         {entry.status === "complete" && entry.model && (
-          <span className="inline-flex h-6 items-center whitespace-nowrap rounded border border-gray-600 px-2 font-semibold text-gray-400">
+          <span className="inline-flex h-6 items-center whitespace-nowrap rounded border border-border px-2 font-semibold text-muted-foreground">
             {entry.model}
           </span>
         )}
@@ -429,7 +429,7 @@ export function ReasoningPane({
           </span>
         )}
         {unresolved.map((id) => (
-          <span key={id} className="w-full text-xs text-amber-400">
+          <span key={id} className="w-full text-xs text-[var(--status-recheck,var(--recheck))]">
             {`Unresolved citation blocked: '${id}' — rendered blank (audit ${auditClock}).`}
           </span>
         ))}

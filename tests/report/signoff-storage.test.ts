@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  buildCurrentReportSnapshot,
+  reconcileReportSnapshot,
   matchesReportEvaluation,
   readReportSnapshot,
   rememberReportSnapshot,
   withSignOff,
   writeReportSnapshot,
 } from "@/lib/report/session-snapshot";
+import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
 import { createInitialState, wizardReducer } from "@/lib/wizard/reducer";
 
 const signOff = {
@@ -18,7 +19,7 @@ const signOff = {
 
 const loaded = wizardReducer(createInitialState(), { type: "load-demo" });
 const evaluated = wizardReducer(loaded, { type: "run-evaluation" });
-const current = buildCurrentReportSnapshot(evaluated, evaluated.ui.evaluatedAt)!;
+const current = buildCurrentReportSnapshot(evaluated)!;
 
 describe("sign-off is scoped to the report that was evaluated", () => {
   beforeEach(() => {
@@ -30,6 +31,33 @@ describe("sign-off is scoped to the report that was evaluated", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("carries the full demo warning only for the exact bundled evaluation", () => {
+    const full = wizardReducer(createInitialState(), { type: "load-demo-full" });
+    const fullEvaluation = wizardReducer(full, { type: "run-evaluation" });
+    const snapshot = buildCurrentReportSnapshot(fullEvaluation)!;
+    expect(snapshot.frozenFullBenchmark).toBe(true);
+    expect(current.frozenFullBenchmark).toBeUndefined();
+    expect(buildCurrentReportSnapshot({
+      ...fullEvaluation,
+      source: { ...fullEvaluation.source, isDemo: false },
+    })?.frozenFullBenchmark).toBeUndefined();
+    expect(buildCurrentReportSnapshot({
+      ...fullEvaluation,
+      ptmt: { ...fullEvaluation.ptmt, notes: "Edited" },
+    })?.frozenFullBenchmark).toBeUndefined();
+
+    writeReportSnapshot(withSignOff(snapshot, signOff));
+    expect(readReportSnapshot()).toEqual(withSignOff(snapshot, signOff));
+    expect(matchesReportEvaluation(readReportSnapshot(), snapshot)).toBe(true);
+
+    const legacy = withSignOff({ ...snapshot, frozenFullBenchmark: undefined }, signOff);
+    writeReportSnapshot(legacy);
+    expect(reconcileReportSnapshot(readReportSnapshot(), snapshot)).toEqual(withSignOff(snapshot, signOff));
+    expect(reconcileReportSnapshot(readReportSnapshot(), { ...snapshot, notes: "Different" })).toBeNull();
+    expect(rememberReportSnapshot(snapshot)).toBe(true);
+    expect(readReportSnapshot()).toEqual(withSignOff(snapshot, signOff));
+  });
 
   it("keeps partial and complete form entries when the same evaluation is saved again", () => {
     for (const fields of [{ ...signOff, signature: "" }, signOff]) {
@@ -55,7 +83,7 @@ describe("sign-off is scoped to the report that was evaluated", () => {
 
   it("does not make an exportable report when only historical results were restored", () => {
     const historical = { ...evaluated, rows: [] };
-    expect(buildCurrentReportSnapshot(historical, historical.ui.evaluatedAt)).toBeNull();
+    expect(buildCurrentReportSnapshot(historical)).toBeNull();
   });
 
   it("retains sign-off in the open app when storage writes fail and persists it once storage recovers", () => {
@@ -72,6 +100,6 @@ describe("sign-off is scoped to the report that was evaluated", () => {
 
   it("marks a saved report as historical after an edit clears current results", () => {
     const edited = wizardReducer(evaluated, { type: "set-metadata-field", field: "od", value: "200" });
-    expect(matchesReportEvaluation(current, buildCurrentReportSnapshot(edited, edited.ui.evaluatedAt))).toBe(false);
+    expect(matchesReportEvaluation(current, buildCurrentReportSnapshot(edited))).toBe(false);
   });
 });

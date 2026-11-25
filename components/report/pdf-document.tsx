@@ -276,7 +276,9 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
         <Text style={styles.small}>The seal pairs this PDF with the corresponding CSV.</Text>
         <View style={styles.card}>
           <Text style={{ fontSize: 8 }}>{ASSESSMENT_SCOPE_COPY} {UNKNOWN_RATE_COPY}</Text>
-          <Text style={{ fontSize: 8, marginTop: 3 }}>{FROZEN_FULL_BENCHMARK_COPY}</Text>
+          {snapshot.frozenFullBenchmark && (
+            <Text style={{ fontSize: 8, marginTop: 3 }}>{FROZEN_FULL_BENCHMARK_COPY}</Text>
+          )}
         </View>
 
         {/* 1) Component context */}

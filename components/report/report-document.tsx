@@ -199,7 +199,9 @@ export function ReportDocument({
             )}
           </p>
           <p className="border border-border bg-card p-3 text-sm">{ASSESSMENT_SCOPE_COPY} {UNKNOWN_RATE_COPY}</p>
-          <p className="border-2 border-border bg-card p-3 text-sm">{FROZEN_FULL_BENCHMARK_COPY}</p>
+          {snapshot.frozenFullBenchmark && (
+            <p className="border-2 border-border bg-card p-3 text-sm">{FROZEN_FULL_BENCHMARK_COPY}</p>
+          )}
         </header>
 
         <section className="flex flex-col gap-4 border-b border-border pb-6">
@@ -360,7 +362,7 @@ export function ReportDocument({
                         <>
                           {reading.nextInspection.date}
                           {reading.nextInspection.date < TODAY && (
-                            <span className="text-xs text-amber-500 ml-1 font-normal">
+                            <span className="text-xs text-recheck ml-1 font-normal">
                               (historical data — verify current inspection status)
                             </span>
                           )}
@@ -505,7 +507,7 @@ export function ReportDocument({
             <p className="text-xl font-semibold tracking-tight text-recheck">
               {`Next inspection: ${nextInspection}`}
               {nextInspection < TODAY && (
-                <span className="text-xs text-amber-500 ml-1 font-normal">
+                <span className="text-xs text-recheck ml-1 font-normal">
                   (historical data — verify current inspection status)
                 </span>
               )}

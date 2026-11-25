@@ -52,6 +52,7 @@ export interface ReportSnapshot {
   readings: ReadingResult[];
   indications: EvaluationResults["indications"];
   notes: string;
+  frozenFullBenchmark?: true;
   /** 04-01: optional validated sign-off; corrupt shapes degrade to absent. */
   signOff?: ReportSignOff | null;
 }
@@ -76,6 +77,7 @@ function parseSnapshot(raw: unknown): ReportSnapshot | null {
     if (typeof summary[key] !== "number" || !Number.isFinite(summary[key])) return null;
   }
   if (!Array.isArray(readings) || !Array.isArray(indications)) return null;
+  const provenance = raw.frozenFullBenchmark === true ? { frozenFullBenchmark: true as const } : {};
   // Preserve form edits on this evaluation. Export still requires all four
   // fields to be complete in the UI and at the PDF route.
   const rawSignOff = raw.signOff;
@@ -92,6 +94,7 @@ function parseSnapshot(raw: unknown): ReportSnapshot | null {
         readings: readings as ReadingResult[],
         indications: indications as EvaluationResults["indications"],
         notes,
+        ...provenance,
         signOff: { name, certification, date, signature } as ReportSignOff,
       };
     }
@@ -105,6 +108,7 @@ function parseSnapshot(raw: unknown): ReportSnapshot | null {
     readings: readings as ReadingResult[],
     indications: indications as EvaluationResults["indications"],
     notes,
+    ...provenance,
   };
 }
 
@@ -130,6 +134,7 @@ export function withSignOff(
 export function buildReportSnapshot(
   session: EvaluationSession,
   evaluatedAt: string | null,
+  frozenFullBenchmark?: true,
 ): ReportSnapshot | null {
   if (!session.results) return null;
   return {
@@ -141,6 +146,7 @@ export function buildReportSnapshot(
     readings: session.results.readings,
     indications: session.results.indications,
     notes: session.ptmt.notes,
+    ...(frozenFullBenchmark ? { frozenFullBenchmark } : {}),
   };
 }
 
@@ -160,10 +166,6 @@ export function writeReportSnapshot(snapshot: ReportSnapshot): boolean {
 }
 
 /** A report-only restore has no raw input to support current exports. */
-export function buildCurrentReportSnapshot(session: EvaluationSession, evaluatedAt: string | null): ReportSnapshot | null {
-  return session.rows.length > 0 && evaluatedAt ? buildReportSnapshot(session, evaluatedAt) : null;
-}
-
 export function readReportSnapshot(): ReportSnapshot | null {
   if (unsavedSnapshot) return unsavedSnapshot;
   try {
@@ -176,17 +178,24 @@ export function readReportSnapshot(): ReportSnapshot | null {
   }
 }
 
+export function reconcileReportSnapshot(saved: ReportSnapshot | null, current: ReportSnapshot | null): ReportSnapshot | null {
+  if (!saved || !current || saved.evaluatedAt !== current.evaluatedAt) return null;
+  // Older full demo reports already showed the warning. Restore its marker
+  // only from a current exact demo, and keep sign-off only if the report matches.
+  const candidate = current.frozenFullBenchmark && !saved.frozenFullBenchmark
+    ? { ...saved, frozenFullBenchmark: true as const }
+    : saved;
+  const contents = (snapshot: ReportSnapshot) => JSON.stringify({ ...snapshot, signOff: undefined });
+  return contents(candidate) === contents(current) ? candidate : null;
+}
+
 export function matchesReportEvaluation(saved: ReportSnapshot | null, current: ReportSnapshot | null): boolean {
-  if (!saved || !current || saved.evaluatedAt !== current.evaluatedAt) return false;
-  // A compact demo can be recomputed after the app changes. Its sign-off only
-  // applies when the report contents still match the saved evaluation.
-  return JSON.stringify({ ...saved, signOff: undefined }) === JSON.stringify({ ...current, signOff: undefined });
+  return reconcileReportSnapshot(saved, current) !== null;
 }
 
 export function rememberReportSnapshot(current: ReportSnapshot): boolean {
   const saved = readReportSnapshot();
-  if (saved && matchesReportEvaluation(saved, current)) {
-    return unsavedSnapshot === null || writeReportSnapshot(saved);
-  }
-  return writeReportSnapshot(current);
+  const matching = reconcileReportSnapshot(saved, current);
+  if (!matching) return writeReportSnapshot(current);
+  return (matching === saved && unsavedSnapshot === null) || writeReportSnapshot(matching);
 }

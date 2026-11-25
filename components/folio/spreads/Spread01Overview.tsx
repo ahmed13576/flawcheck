@@ -97,7 +97,7 @@ export function Spread01Overview({
             ? "Fail (Below t-required)"
             : item.disposition === "re_check"
               ? "Re-check / Guardband"
-              : "Accept (Meets Code Minimum)";
+              : "Accept";
       } else if (groupBy === "tank") {
         key = item.tank;
       } else if (groupBy === "flags") {
@@ -289,7 +289,7 @@ export function Spread01Overview({
               <span className="kpi-num num">{metrics.totalReadings.toLocaleString("en-US")}</span>
               <span className="kpi-cap">Total Ultrasonic Readings Evaluated</span>
               <span className="kpi-delta">
-                {metrics.compliancePct.toFixed(1)}% compliant ({metrics.acceptCount.toLocaleString("en-US")} ACCEPT)
+                {metrics.acceptPct.toFixed(1)}% accepted ({metrics.acceptCount.toLocaleString("en-US")} ACCEPT)
               </span>
             </div>
             <div className="kpi-cell">

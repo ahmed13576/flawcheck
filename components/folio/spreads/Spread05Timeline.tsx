@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FolioChartTablePages } from "@/components/folio/FolioChartTablePages";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
 import type { CampaignTrendPackage } from "@/lib/analytics/folio";
@@ -236,7 +237,30 @@ export function Spread05Timeline({
               figureNumber="05"
               title="Governing CML wall-loss trajectory via shared analytics geometry"
               sourceNote={crGoverningMmYr === null ? "No validated corrosion rate is available; history is shown without a future projection." : "Projection projects 10 years beyond the final survey using the validated governing rate."}
-            />
+            >
+              {geometry.dataPoints.length > 0 && (
+                <>
+                  {geometry.interceptPoint && (
+                    <p>Projected date at required thickness: {geometry.interceptPoint.date}.</p>
+                  )}
+                  <FolioChartTablePages count={geometry.dataPoints.length}>
+                    {(start, end) => (
+                      <table className="data-table" aria-label="Dated readings for the governing CML">
+                        <thead><tr><th scope="col">Survey date</th><th scope="col">Thickness (mm)</th></tr></thead>
+                        <tbody>
+                          {geometry.dataPoints.slice(start, end).map((point, index) => (
+                            <tr key={start + index}>
+                              <td>{point.date.slice(0, 10)}</td>
+                              <td>{formatFixed(point.thicknessMm, 2)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </FolioChartTablePages>
+                </>
+              )}
+            </FolioFigureCaption>
           </div>
         </div>
       </div>

@@ -36,7 +36,7 @@ export function Spread07Heatmap({
       return { bg: "var(--violet-200)", fg: "var(--ink)" };
     }
     if (cell.marginMm < 1.5) {
-      return { bg: "var(--violet-400)", fg: "var(--white)" };
+      return { bg: "var(--violet-400)", fg: "var(--ink)" };
     }
     return { bg: "var(--violet-600)", fg: "var(--white)" };
   };
@@ -144,7 +144,7 @@ export function Spread07Heatmap({
                               }}
                               type="button"
                               aria-pressed={isSelected}
-                              aria-label={`${cell.cmlId}: historical minimum ${formatFixed(cell.tActualMm, 2)} mm, margin ${formatFixed(cell.marginMm, 2)} mm, ${verdictLabel(cell.verdict)}`}
+                              aria-label={`${cell.cmlId}: historical minimum ${formatFixed(cell.tActualMm, 2)} mm, margin ${formatFixed(cell.marginMm, 2)} mm, ${verdictLabel(cell.verdict)}${isBelowFilter ? ", above selected margin" : ""}`}
                               onKeyDown={(e) => handleCellKeyDown(e, rIdx, cIdx)}
                               onClick={() => {
                                 const next = isSelected ? null : cell.cmlId;
@@ -171,10 +171,12 @@ export function Spread07Heatmap({
                               className={`hm-cell-btn ${isSelected ? "is-selected" : ""} ${isBelowFilter ? "is-below" : ""}`}
                               style={{ backgroundColor: tone.bg, color: tone.fg }}
                             >
-                              <span className="font-mono break-words text-[10px] opacity-90">{cell.cmlId}</span>
+                              <span className="font-mono break-words text-[10px]">{cell.cmlId}</span>
                               <span className="num text-xs font-semibold">
                                 {formatFixed(cell.tActualMm, 2)}
                               </span>
+                              <span aria-hidden="true" className="hm-verdict">{verdictLabel(cell.verdict)}</span>
+                              <span aria-hidden="true" className="hm-margin">{formatFixed(cell.marginMm, 2)} mm margin</span>
                             </button>
                           </td>
                         );
@@ -205,6 +207,10 @@ export function Spread07Heatmap({
               <span className="hm-ramp-item">
                 <span className="hm-ramp-box" style={{ backgroundColor: "var(--violet-600)" }} />
                 Margin &gt; 1.5 mm
+              </span>
+              <span className="hm-ramp-item">
+                <span aria-hidden="true" className="hm-ramp-box hm-ramp-above" />
+                Above selected margin
               </span>
             </div>
 

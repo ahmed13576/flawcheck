@@ -1,6 +1,6 @@
 
 /* ==========================================================================
-   Folio × FlawCheck — 7 contrast-checked themes and semantic token bridge
+   Folio × FlawCheck — 7 themes and semantic token bridge
    ========================================================================== */
 .folio-root {
   --band-hairline: color-mix(in srgb, var(--white) 45%, transparent);
@@ -171,7 +171,7 @@
   --violet-100: #F0F0F0;
   --violet-200: #D6D6D6;
   --violet-300: #B3B3B3;
-  --violet-400: #8C8C8C;
+  --violet-400: #A6A6A6;
   --violet-500: #4A4A4A;
   --violet-600: #1F1F1F;
   --vermilion-tint: #CFCFCF;
@@ -547,7 +547,6 @@
   padding: 4px 8px;
   cursor: pointer;
   white-space: nowrap;
-  opacity: 0.82;
   transition: opacity var(--d-1) var(--ease-std), background-color var(--d-1) var(--ease-std), color var(--d-1) var(--ease-std), border-color var(--d-1) var(--ease-std);
 }
 .band-stage-btn:hover:not(:disabled) {
@@ -1000,7 +999,7 @@
   white-space: nowrap;
   transition: background-color var(--d-1) var(--ease-std), color var(--d-1) var(--ease-std);
 }
-.seg-btn:hover:not(:disabled) {
+.seg-btn:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--paper-raised);
 }
 .seg-btn[aria-pressed="true"] {
@@ -1009,7 +1008,7 @@
   position: relative;
   z-index: 1;
 }
-.seg-btn[disabled] {
+.seg-btn[disabled], .seg-btn[aria-disabled="true"] {
   opacity: 0.45;
   cursor: not-allowed;
   border-color: var(--ink-3);
@@ -1502,8 +1501,15 @@
 .hm-cell-btn.is-below {
   background: var(--neutral-data) !important;
   color: var(--ink) !important;
-  opacity: 0.55;
+  border: 1px dashed currentColor;
 }
+@media (forced-colors: active) {
+  .hm-cell-btn.is-below { border-color: ButtonText; }
+  .hm-cell-btn.is-selected { outline-color: Highlight; }
+}
+.hm-verdict { font-size: 10px; font-weight: 700; }
+.hm-margin { font-size: 10px; }
+.hm-ramp-box.hm-ramp-above { border: 1px dashed currentColor; }
 .hm-ramp {
   display: flex;
   flex-wrap: wrap;

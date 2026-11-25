@@ -54,7 +54,7 @@ export function Spread02Disposition({
           <div className="page-left">
             <p className="kicker">SPREAD 02 · DISPOSITION MIX &amp; COMPONENT BREAKDOWN</p>
             <h2 id="spread-02-title" className="headline-h2">
-              Compliance balance across components.
+              Thickness verdicts across components.
             </h2>
             <hr className="rule-strong" />
             <p className="lede">

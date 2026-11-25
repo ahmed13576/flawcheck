@@ -228,7 +228,11 @@ export function Spread03Dumbbell({
                 <tbody>
                   {visibleItems.map((item) => (
                     <tr key={item.cmlId}>
-                      <td className="font-mono break-words">{item.cmlId}</td>
+                      <td className="font-mono break-words">
+                        <button type="button" className="underline" onClick={() => onSelectCml(item.cmlId)}>
+                          {item.cmlId}
+                        </button>
+                      </td>
                       <td className="is-num">{formatFixed(item.baselineMm, 2)}</td>
                       <td className="is-num">{formatFixed(item.latestMm, 2)}</td>
                       <td className="is-num">{formatFixed(item.tRequiredMm, 2)}</td>

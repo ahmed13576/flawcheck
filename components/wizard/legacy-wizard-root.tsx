@@ -1,5 +1,7 @@
 "use client";
 
+import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
+
 /**
  * Wizard root — header chrome (FlawCheck / NDT Inspection Copilot), step
  * indicator, demo provenance banner (UI-21: persists on Screens 2-3), and the
@@ -20,7 +22,6 @@ import { ConfirmDialog } from "@/components/wizard/confirm-dialog";
 import { metadataProblems, type MetadataDraftField } from "@/lib/wizard/reducer";
 import { DemoBanner } from "@/components/wizard/demo-banner";
 import {
-  buildReportSnapshot,
   writeReportSnapshot,
 } from "@/lib/report/session-snapshot";
 
@@ -61,7 +62,7 @@ function WizardRoot() {
   const results = state.results;
   useEffect(() => {
     if (!results) return;
-    const snapshot = buildReportSnapshot(state, state.ui.evaluatedAt);
+    const snapshot = buildCurrentReportSnapshot(state);
     if (snapshot) writeReportSnapshot(snapshot);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results]);
