@@ -313,6 +313,9 @@ export function FolioWorkspace() {
 
   return (
     <div className="folio-root" data-theme={theme} data-stage={currentStage}>
+      {/* The tooltip draws inside .folio-root so it picks up the active theme's
+          paper, ink and border tokens instead of rendering unstyled. */}
+      <FolioTooltipProvider>
       <a href="#main-content" className="skip-link print:hidden">
         Skip to main content
       </a>
@@ -344,16 +347,13 @@ export function FolioWorkspace() {
         onSelectTheme={handleSelectTheme}
         onToggleGrid={() => setShowGrid((prev) => !prev)}
       />
+      </FolioTooltipProvider>
     </div>
   );
 }
 
 export function FolioApp() {
-  return (
-    <FolioTooltipProvider>
-      <FolioWorkspace />
-    </FolioTooltipProvider>
-  );
+  return <FolioWorkspace />;
 }
 
 export default FolioApp;

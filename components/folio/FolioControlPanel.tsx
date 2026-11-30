@@ -105,10 +105,10 @@ export function FolioControlPanel({
         </div>
 
         <div className="theme-panel-body">
-          <p className="micro-upper">Contrast-checked colour editions</p>
+          <p className="micro-upper">Colour editions</p>
           <p className="theme-panel-lede">
-            Seven curated editorial palettes calibrated for contrast across charts, inspection
-            heatmaps, and tabular findings.
+            Seven editorial palettes for charts, inspection heatmaps, and tabular findings.
+            The register and the heatmap print each verdict as text, not colour alone.
           </p>
 
           <fieldset className="theme-list">
