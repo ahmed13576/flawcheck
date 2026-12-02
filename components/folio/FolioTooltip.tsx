@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 export interface TooltipPayload {
   category: string;
@@ -60,8 +60,13 @@ export function FolioTooltipProvider({ children }: { children: ReactNode }) {
     setLiveMessage(message);
   }, []);
 
+  const actions = useMemo(
+    () => ({ showTooltip, moveTooltip, hideTooltip, announce }),
+    [showTooltip, moveTooltip, hideTooltip, announce],
+  );
+
   return (
-    <FolioTooltipContext.Provider value={{ showTooltip, moveTooltip, hideTooltip, announce }}>
+    <FolioTooltipContext.Provider value={actions}>
       {children}
       <div
         id="tt"

@@ -1,22 +1,6 @@
-/**
- * Rate limiter for the paid and export routes.
- *
- * What it is: an in-memory, fixed-window limiter (a window that resets the
- * count, not a token bucket). It allows 20 requests per minute per client key
- * and, as a ceiling that does not depend on knowing the client, 200 requests
- * per minute across all keys. Both counters live in one server process.
- *
- * What it is not: a shared quota. Each server instance keeps its own counts,
- * and a restart clears them. A quota that holds across instances needs a
- * shared store on the host and is a deployment step, not code in this file.
- *
- * Client identity: a request header can be written by the caller, so none is
- * trusted by default. Set FLAWCHECK_CLIENT_IP_HEADER to the name of ONE header
- * that the host or proxy overwrites on every request (for example a header
- * the platform sets with the connecting address). With it unset, every caller
- * shares the "unknown" key, which fails closed: the per-process ceiling still
- * bounds spend, at the cost of callers throttling each other.
- */
+/** Per-process request limits. Only an operator-configured, proxy-overwritten
+ * header supplies client identity. Unconfigured callers share one quota.
+ * Counters reset on restart and do not enforce a monetary spending budget. */
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 20;
 /** Ceiling across every key in this process, so spoofed keys cannot add up. */
@@ -66,6 +50,10 @@ export function checkRateLimit(key: string): RateLimitResult {
     globalBucket = { count: 0, windowStart: now };
   }
 
+  if (globalBucket.count >= RATE_LIMIT_GLOBAL_MAX) {
+    return { allowed: false, retryAfterSeconds: retryAfter(globalBucket, now) };
+  }
+
   let bucketKey = key;
   if (!buckets.has(bucketKey) && buckets.size >= RATE_LIMIT_MAX_BUCKETS) {
     sweepExpired(now);
@@ -87,9 +75,6 @@ export function checkRateLimit(key: string): RateLimitResult {
   }
 
   globalBucket.count++;
-  if (globalBucket.count > RATE_LIMIT_GLOBAL_MAX) {
-    return { allowed: false, retryAfterSeconds: retryAfter(globalBucket, now) };
-  }
   return { allowed: true, retryAfterSeconds: 0 };
 }
 

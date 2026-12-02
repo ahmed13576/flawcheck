@@ -2,7 +2,7 @@
  * Rate limiter pins — 05-02 (PLAT-04): burst over 20 → 429; recovery after
  * the window; per-key isolation. Added with the trusted-proxy rule: no client
  * header is trusted unless the operator names one, a process-wide ceiling
- * bounds spend, and the key map cannot grow without limit.
+ * bounds admitted requests, and the key map cannot grow without limit.
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
@@ -56,6 +56,17 @@ describe("checkRateLimit", () => {
 });
 
 describe("process-wide ceiling", () => {
+  it("does not retain keys from globally rejected requests", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-02T10:00:00Z"));
+    for (let i = 0; i < RATE_LIMIT_GLOBAL_MAX; i++) checkRateLimit(`admitted-${i}`);
+    const retained = rateLimitKeyCountForTests();
+    for (let i = 0; i < 1000; i++) expect(checkRateLimit(`denied-${i}`).allowed).toBe(false);
+    expect(rateLimitKeyCountForTests()).toBe(retained);
+    vi.advanceTimersByTime(60_000);
+    expect(checkRateLimit("after-window").allowed).toBe(true);
+  });
+
   it("stops many different keys once the ceiling is reached", () => {
     for (let i = 0; i < RATE_LIMIT_GLOBAL_MAX; i++) {
       expect(checkRateLimit(`spread-${i}`).allowed).toBe(true);
@@ -80,13 +91,19 @@ describe("key map size", () => {
     expect(rateLimitKeyCountForTests()).toBeLessThanOrEqual(RATE_LIMIT_MAX_BUCKETS + 1);
   });
 
-  it("frees expired keys instead of refusing new ones once the windows end", () => {
+  it("reclaims expired entries after many quota windows", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-30T10:00:00Z"));
-    for (let i = 0; i < RATE_LIMIT_MAX_BUCKETS; i++) checkRateLimit(`old-${i}`);
-    vi.setSystemTime(new Date("2026-11-30T10:02:00Z"));
-    checkRateLimit("fresh-key");
-    expect(rateLimitKeyCountForTests()).toBeLessThan(RATE_LIMIT_MAX_BUCKETS);
+    const windows = Math.ceil(RATE_LIMIT_MAX_BUCKETS / RATE_LIMIT_GLOBAL_MAX);
+    for (let window = 0; window < windows; window++) {
+      for (let i = 0; i < RATE_LIMIT_GLOBAL_MAX; i++) {
+        expect(checkRateLimit(`window-${window}-${i}`).allowed).toBe(true);
+      }
+      vi.advanceTimersByTime(60_000);
+    }
+    expect(rateLimitKeyCountForTests()).toBe(RATE_LIMIT_MAX_BUCKETS);
+    expect(checkRateLimit("fresh-key").allowed).toBe(true);
+    expect(rateLimitKeyCountForTests()).toBe(1);
   });
 });
 
