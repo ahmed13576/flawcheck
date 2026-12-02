@@ -24,6 +24,8 @@ test("four stages, ten spreads and keyboard focus at desktop, 390 and 320 px", a
       }
       await expect(page.locator(`#spread-${String(n).padStart(2, "0")}`)).toBeFocused();
     }
+    const masthead = await page.locator(".logotype--hero").boundingBox();
+    expect(masthead!.x + masthead!.width).toBeLessThanOrEqual(width);
     await accessibility(page, info, `results-${width}`);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -134,6 +136,8 @@ test("tooltip inherits light and dark editions and remains inside the viewport",
     expect(rect).not.toBeNull();
     expect(rect!.x).toBeGreaterThanOrEqual(0);
     expect(rect!.x + rect!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(rect!.y).toBeGreaterThanOrEqual(0);
+    expect(rect!.y + rect!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     await page.screenshot({ path: info.outputPath(`tooltip-${label}.png`) });
     await info.attach(label, { path: info.outputPath(`tooltip-${label}.png`), contentType: "image/png" });
   }
