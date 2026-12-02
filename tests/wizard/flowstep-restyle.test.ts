@@ -27,7 +27,6 @@ import {
   needsAttention,
   filterReadings,
   FILTER_RESET_PAGE,
-  type ResultsTab,
 } from "@/components/wizard/screen-results";
 import { ResultsTable } from "@/components/wizard/results-table";
 import { SummaryStrip } from "@/components/wizard/summary-strip";

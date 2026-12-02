@@ -23,7 +23,7 @@
  * output — NarrativeEntryState is the contract between this pane and the
  * future hook.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { criteria } from "@/lib/calc/criteria";
 import { toMm } from "@/lib/calc/units";
 import { formatFixed } from "@/lib/wizard/format";
@@ -153,7 +153,6 @@ export function ReasoningPane({
   if (!reading && !indication) {
     throw new Error("ReasoningPane requires reading or indication");
   }
-  const isPtmt = indication !== undefined;
   const subjectId = indication ? indication.id : (reading as ReadingResult).readingId;
   const [openCitation, setOpenCitation] = useState<string | null>(null);
   const [auditClock] = useState<string>(clockStamp()); // stable per mount

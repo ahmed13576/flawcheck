@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "scratch/**",
+    "test-results/**",
+    "playwright-report/**",
   ]),
   // R8 forbidden-import gate: lib/calc is the deterministic ground truth.
   // The calc engine must never import the LLM layer, and must stay free of

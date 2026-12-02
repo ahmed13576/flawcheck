@@ -14,11 +14,6 @@ import { join } from "node:path";
 import { POST } from "@/app/api/report/pdf/route";
 import { buildPdfDocument, getTop10Worst } from "@/components/report/pdf-document";
 import { renderToBuffer } from "@react-pdf/renderer";
-import {
-  buildDispositionBannerSentence,
-  buildWhatToDoNextLine,
-  buildCsvPointerLine,
-} from "@/lib/report/content";
 import type { ReportSnapshot } from "@/lib/report/session-snapshot";
 import type { ReadingResult } from "@/lib/ingest/session";
 

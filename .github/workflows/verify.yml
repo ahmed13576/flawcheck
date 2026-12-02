@@ -1,0 +1,49 @@
+name: Verify application
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FLAWCHECK_LIVE_LLM: "0"
+      FLAWCHECK_DISABLE_LLM: "1"
+      NEBIUS_API_KEY: ""
+      NEBIUS_MODEL_REASONING: ""
+      NEBIUS_MODEL_EXTRACTION: ""
+      TAVILY_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/scan-secrets.test.mjs
+      - run: npm run scan:secrets
+      - run: npm run audit:dependencies
+      - run: npm test -- --reporter=json --outputFile=scratch/verification/vitest.json
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Record tested revision
+        if: always()
+        run: |
+          mkdir -p scratch/verification
+          git rev-parse HEAD > scratch/verification/revision.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-${{ github.sha }}
+          path: |
+            scratch/verification/
+            test-results/
+            playwright-report/
+          retention-days: 7

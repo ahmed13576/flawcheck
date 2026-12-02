@@ -1,19 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { buildCells, tokenize } from "@/lib/ingest/csv";
+import { tokenize } from "@/lib/ingest/csv";
 import { buildParsedRows } from "@/lib/ingest/validate";
 import { groupByCml } from "@/lib/ingest/group";
 import { daysToYears, parseIsoUtc } from "@/lib/calc/dates";
 import { toMm } from "@/lib/calc/units";
 import type { EvaluationInput, ParsedRow, TargetField } from "@/lib/ingest/session";
-
-const HEADERS = [
-  "Reading_ID",
-  "Tank",
-  "Grid_Position",
-  "Original_Scantling_mm",
-  "Measured_Thickness_mm",
-  "Measurement_Date",
-];
 
 const FULL_MAPPING: Record<TargetField, string | null> = {
   readingId: "Reading_ID",

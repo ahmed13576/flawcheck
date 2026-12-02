@@ -69,7 +69,7 @@ function payload(evaluatedAt = "E1"): NarrativeRequest {
 }
 
 /** Build a Response whose body is a ReadableStream of SSE text chunks. */
-function sseResponse(frames: string[], chunkSize = 1_000_000): Response {
+function sseResponse(frames: string[]): Response {
   const text = frames.map((f) => `data: ${f}\n\n`).join("") + "data: [DONE]\n\n";
   const encoder = new TextEncoder();
   let sent = false;

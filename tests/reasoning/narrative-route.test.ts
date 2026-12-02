@@ -170,7 +170,8 @@ describe("POST /api/reasoning/narrative — fallback-first slice", () => {
   });
 
   it("rejects a cml body missing the history block with 400 (schema-defined shape)", async () => {
-    const { history: _omitted, ...partial } = VALID_CML_BODY;
+    const partial = { ...VALID_CML_BODY } as Record<string, unknown>;
+    delete partial.history;
     const res = await post(partial);
     expect(res.status).toBe(400);
   });

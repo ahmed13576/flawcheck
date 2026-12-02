@@ -1,7 +1,7 @@
 /**
  * Verdict bands — ut-criteria.json verdict_bands.boundary_convention,
  * implementation_note VERBATIM: "Implement as: if (t_actual < t_required)
- * reject; else if (t_actual < t_required + gauge_uncertainty) re_check; else
+ * reject; else if (t_actual <= t_required + gauge_uncertainty) re_check; else
  * accept — evaluated in exactly this order".
  *
  * Boundary conventions (locked):

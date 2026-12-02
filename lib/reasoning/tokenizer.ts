@@ -29,7 +29,6 @@ export type Segment =
  * the ALLOWLIST decision only: a malformed id resolves false → zero glyphs +
  * the audit stamp, never machinery text.
  */
-const CITE_TOKEN = /\[\[cite:([^\]\n]*)\]\]/g;
 /** Trailing partial open — the chunk-boundary case (any id charset). */
 const PARTIAL_TAIL = /\[\[cite:[^\]\n]*$/;
 
