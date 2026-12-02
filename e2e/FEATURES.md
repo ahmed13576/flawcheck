@@ -1,0 +1,52 @@
+# Maintained production browser checks
+
+Run `npm run build`, install the Playwright Chromium browser if necessary,
+then run `npm run test:e2e`. The config always starts its own production Next
+server on loopback port 3337; an existing server is an error. HTML results are
+written to `playwright-report`, with failure traces, videos and screenshots in
+`test-results`. Browser logs attach to every test. Accessibility cases attach
+full axe results and screenshots even when passing. Downloads attach to the
+report export case.
+
+| Feature | Maintained check |
+| --- | --- |
+| Four stage gates and primary sample | `workflow.spec.ts`: ingest, review, results, report; 420-reading verdict composition |
+| Ten spread destinations | Desktop 1440 links, 390 and 320 compact picker; focused destination after every navigation; J/K shortcuts |
+| Search/filter/pagination | Empty search state, reset, Needs attention pressed state, page two |
+| Column mapping and units | Required mapping gates evaluation; CSV unit declaration, round-trip mm/in/mils metadata precision |
+| PT/MT review | Empty, fractional count, missing/cleared spacing gate; assessed rounded shape and suspected crack review in results/report |
+| Import recovery | Empty/unclosed CSV; bad cells; duplicate headers; conflicting point/date rows in both orders; cancelled replacement preserves register |
+| Real fallback route | Server capabilities show generation disabled; a history-complete reading renders computed fallback |
+| Controlled AI UI states | Synthetic extraction pack; narrative HTTP error, malformed SSE, explicit successful retry, cached return from report |
+| Extraction outage | Failed extraction prevents narrative requests and explains disabled retry |
+| Exports | Both CSV downloads match canonical bytes; signed PDF magic, title, page objects and decoded sign-off content |
+| Report persistence | Unsigned export gate; same-evaluation sign-off survives navigation and direct `/report`; fresh session redirects |
+| Scale demo | Historical benchmark warning in review/report; frozen 4,912-reading verdict composition; 480 interactive map points |
+| Accessibility | WCAG A/AA axe checks on ingest, review, signed report and results at all three widths |
+
+## Isolation and provenance
+
+The server launcher overrides inherited keys, both Nebius model IDs and Tavily
+key with empty values, and sets `FLAWCHECK_DISABLE_LLM=1`. Empty model IDs
+prevent the startup model catalog request. UI state simulations intercept only
+browser requests using `page.route`; no production bypass or test route is
+added. Every context rejects non-loopback HTTP traffic. Local font assets and
+the normal application/export routes remain in use.
+
+One worker, fresh contexts, no retries and a unique documentation-range client
+IP header per test keep real per-client quotas isolated. The server's global
+limit remains active. Do not increase workers or add request-heavy cases
+without reassessing the 200-request global window. Test client header trust is
+configured only in the local server launcher.
+
+Inline CSV rows, extracted context, usage and narration are invented test-only
+fixtures. The reviewer and certification strings are explicitly synthetic.
+The two bundled demos retain the app's real Zenodo sample attribution. These
+checks verify application behavior; fixture numbers do not establish an
+inspection acceptance basis.
+
+This suite uses Chromium. It does not exercise real providers, verify entered
+credentials, perform a manual screen-reader audit, or claim browser-engine
+parity. The PDF check decodes this renderer's standard-font Flate text streams;
+if font embedding changes, update it to an appropriate PDF text parser rather
+than weakening the content assertion.

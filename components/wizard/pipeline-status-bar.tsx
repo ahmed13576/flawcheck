@@ -188,7 +188,7 @@ export function PipelineStatusBar({
           }`}
         >
           <dt className={ROLE}>Extraction</dt>
-          {extractionRow}
+          <dd className="m-0 flex flex-wrap items-center gap-2">{extractionRow}</dd>
         </div>
         <div
           className={`flex flex-wrap items-center gap-2 ${
@@ -196,7 +196,7 @@ export function PipelineStatusBar({
           }`}
         >
           <dt className={ROLE}>Narrative</dt>
-          {narrativeRow}
+          <dd className="m-0 flex flex-wrap items-center gap-2">{narrativeRow}</dd>
         </div>
       </dl>
     </section>

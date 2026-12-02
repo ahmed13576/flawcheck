@@ -106,7 +106,7 @@ export function Spread06ScrollyFan({
               updates smoothly to isolate the governing engineering limit.
             </p>
 
-            <div className="scrolly-steps" role="list">
+            <div className="scrolly-steps" role="group" aria-label="Analytical lenses">
               {steps.map((step) => {
                 const isActive = activeStep === step.id;
                 return (

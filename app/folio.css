@@ -467,6 +467,8 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 .logotype--hero {
+  flex-wrap: wrap;
+  max-width: 100%;
   font-size: 20px;
   color: var(--ink);
 }
