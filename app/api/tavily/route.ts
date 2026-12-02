@@ -1,10 +1,10 @@
 /**
  * GET /api/tavily — 05-01 (PLAT-03): post-acceptance code-edition/errata
- * lookup for the /report screen. One basic Tavily search per evaluation
- * (cached by evaluatedAt inside lib/tavily/lookup), 3 s timeout, degrades
- * to `{ results: null }` on timeout/failure/absent TAVILY_API_KEY — never
- * blocks the report. Results link OUT to sources only (cite-don't-quote:
- * code text is never re-served, only titles + URLs).
+ * lookup for the /report screen. Normalized design queries share a bounded
+ * ten-minute cache and concurrent request. The three-second deadline includes
+ * the response body; missing keys and failures degrade to results:null.
+ * evaluatedAt remains a validated compatibility parameter.
+ * Results link out to sources; code text is never re-served.
  */
 import { tavilyCodeEditionLookup } from "@/lib/tavily/lookup";
 import { checkRateLimit, clientIp, rateLimitedResponse } from "@/lib/api/rate-limit";
@@ -30,6 +30,7 @@ export async function GET(req: Request) {
     );
   }
 
-  const result = await tavilyCodeEditionLookup(designCode, evaluatedAt);
+  const result = await tavilyCodeEditionLookup(designCode);
   return Response.json(result);
 }
+
