@@ -16,5 +16,7 @@ if (good.status !== 0) throw new Error("Proof check failed; inspect scratch/phas
 const mutant = `${scratch}/StrictUpper.lean`;
 writeFileSync(mutant, readFileSync(source, "utf8").replace("actual <= upper then", "actual < upper then"));
 const bad = run(mutant, "strict-upper-counterexample");
-if (bad.status === 0 || bad.error) throw new Error("Mutation did not produce an ordinary Lean proof failure");
+const proofRejected = bad.status === 1 && !bad.signal && !bad.error &&
+  (bad.stdout ?? "").includes("error: unsolved goals");
+if (!proofRejected) throw new Error("Mutation did not produce an ordinary Lean proof failure");
 console.log(JSON.stringify({ proofExit: good.status, mutantExit: bad.status, source }));
