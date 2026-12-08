@@ -37,8 +37,8 @@ for (const [model, config, expectedViolation] of checks) {
   writeFileSync(path.join(scratch, `${config}.log`), output);
   const violation = output.match(/Invariant (\w+) is violated/);
   const completed = output.includes("Model checking completed. No error has been found.");
-  const accepted = !run.error && (expectedViolation
-    ? run.status !== 0 && violation?.[1] === expectedViolation && output.includes("The behavior up to this point is:")
+  const accepted = !run.error && !run.signal && (expectedViolation
+    ? run.status === 12 && violation?.[1] === expectedViolation && output.includes("The behavior up to this point is:")
     : run.status === 0 && completed);
   const states = output.match(/([\d,]+) states generated, ([\d,]+) distinct states found, ([\d,]+) states left on queue/);
   const result = { config, model, expectedViolation, accepted, exitCode: run.status,
