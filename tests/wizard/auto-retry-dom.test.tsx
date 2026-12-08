@@ -144,6 +144,7 @@ function contextValue(
   return {
     store,
     extraction,
+    aiMode: "automatic",
     allowNarration: extraction.state === "complete" || extraction.state === "disabled",
     historyFor: () => null,
     metadataUnit: "mm",

@@ -41,6 +41,7 @@ export function PipelineStatusBar({
   storeOverride?: NarrativeStore;
 }) {
   const ctx = useReasoning();
+  const aiMode = ctx.aiMode;
   const extraction = extractionOverride ?? ctx.extraction;
   const store = storeOverride ?? ctx.store;
   useSyncExternalStore(
@@ -49,13 +50,15 @@ export function PipelineStatusBar({
     () => store.version(),
   );
 
-  const isExtractionRunning = extraction.state === "running";
+  const paused = !extractionOverride && aiMode !== "automatic";
+  const isExtractionRunning = !paused && extraction.state === "running";
   const isNarrativeRunning =
-    extraction.state !== "failed" &&
+    !paused && extraction.state !== "failed" &&
     extraction.state !== "disabled" &&
     store.streamingCount() > 0;
 
   const extractionRow = (() => {
+    if (paused) return <span className={BADGE}>{aiMode === "off" ? "AI off" : "Checking saved setting"}</span>;
     switch (extraction.state) {
       case "pending":
         return <span className={`${METRICS} animate-pulse`}>pending</span>;
@@ -118,6 +121,7 @@ export function PipelineStatusBar({
   );
 
   const narrativeRow = (() => {
+    if (paused) return <span className={BADGE}>{aiMode === "off" ? "AI off" : "Checking saved setting"}</span>;
     if (extraction.state === "failed") {
       return (
         <>

@@ -1,5 +1,6 @@
 "use client";
 
+import { AiPreferenceControl } from "@/components/wizard/ai-preference-control";
 import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -162,10 +163,10 @@ function AuditWriter({
 }
 
 function StatusRegion() {
-  const { extraction } = useReasoning();
+  const { extraction, aiMode } = useReasoning();
   return (
     <div className="flex flex-col gap-3">
-      {extraction.state === "failed" ? (
+      {aiMode === "automatic" && extraction.state === "failed" ? (
         <div
           role="alert"
           className="border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
@@ -174,6 +175,7 @@ function StatusRegion() {
           verdicts below are unaffected.
         </div>
       ) : null}
+      <AiPreferenceControl />
       <PipelineStatusBar />
     </div>
   );

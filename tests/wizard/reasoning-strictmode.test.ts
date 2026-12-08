@@ -10,15 +10,10 @@
  * reactStrictMode on for the App Router), so allowNarration stayed false and
  * every pane showed EXTRACTION_SKIPPED_REASON.
  *
- * The fix removes the cancellation channel entirely: runExtractionRequest has
- * no abort/cleanup parameter (a cleanup cannot discard the response) and
- * firedForRef keeps the fire-once-per-evaluatedAt guarantee. React 18+
- * tolerates post-unmount setState on the same fiber.
- *
- * These pins simulate exactly that lifecycle at the unit boundary — the
- * hermetic suite is a node environment without a DOM, so react-dom/client
- * effects (and real StrictMode) cannot run here. The simulation mirrors the
- * provider's effect contract: guard → fire → NO cleanup.
+ * Ordinary lifecycle cleanup must not cancel the session-owned request.
+ * Explicit browser AI-off now has a separate cancellation channel. These
+ * request-level pins retain the historical no-cleanup regression; actual
+ * StrictMode and off/remount behavior run in reasoning-provider-cache.test.tsx.
  */
 import { describe, it, expect, vi } from "vitest";
 import {
@@ -49,9 +44,8 @@ async function settle(times = 12): Promise<void> {
 }
 
 /**
- * The provider's effect contract, extracted verbatim: an evaluatedAt-keyed
- * fire-once guard + the request, and — the CR-02 invariant — NO cleanup that
- * cancels or discards the in-flight request.
+ * Historical lifecycle simulation: an evaluatedAt-keyed guard and request,
+ * with no ordinary cleanup that cancels or discards the response.
  */
 function makeStrictModeEffect(
   fetchImpl: typeof fetch,
@@ -63,7 +57,7 @@ function makeStrictModeEffect(
     firedFor.add(evaluatedAt);
     onState({ state: "running" });
     void runExtractionRequest(fetchImpl, { evaluatedAt }, onState);
-    // cleanup #1: deliberately registers nothing — no cancellation, ever.
+    // Ordinary cleanup deliberately registers no cancellation.
   };
 }
 

@@ -49,7 +49,7 @@ export const SAVED_REPORT_COPY =
   "Saved preview only. Open the source CSV and run a new evaluation to sign off, print from the app or download files.";
 
 export const MODEL_DISABLE_SCOPE_COPY =
-  "Control panel reports the generation mode. The app operator can disable AI extraction and narration while keeping calculations available. This does not disable report exports, optional reference lookup or startup model checks.";
+  "The AI setting pauses extraction and narration in this browser and is remembered when browser storage is available. The app operator can also disable generation. Calculations remain available. Report exports, optional reference lookup and startup model checks use separate controls.";
 
 /** The engine's non-positive governing-rate sentinel is not a measurement.
  * Keep it in canonical data, but never present it as an observed zero. */

@@ -95,11 +95,11 @@ export function PtmtTriageList({
   evaluatedAt: string | null;
   onUnresolvedCitation?: (id: string) => void;
 }) {
-  const { store, extraction, allowNarration } = useReasoning();
+  const { store, extraction, aiMode, allowNarration } = useReasoning();
   const { getEntry } = useNarrativeStream(store);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const toggle = (id: string) => setOpen((prev) => ({ ...prev, [id]: !prev[id] }));
-  const blockedReason = retryBlockedReason(extraction);
+  const blockedReason = retryBlockedReason(extraction, aiMode);
 
   // F-03: heal cards the user opened before extraction finished. The scan is
   // idempotent, so filter or StrictMode re-runs cannot duplicate a request.

@@ -40,14 +40,8 @@ import type {
   Unit,
 } from "@/lib/ingest/session";
 
-export interface NarrativeEntryState {
-  status: "loading" | "streaming" | "complete" | "error" | "fallback";
-  text: string;
-  model?: string;
-  usage?: { promptTokens: number; completionTokens: number; latencyMs: number } | null;
-  errorReason?: string;
-  fallbackText?: string;
-}
+import type { NarrativeEntryState } from "@/hooks/use-narrative-stream";
+export type { NarrativeEntryState } from "@/hooks/use-narrative-stream";
 
 const CITATION_RECORDS = criteria.citations as readonly CitationRecord[];
 
@@ -317,7 +311,7 @@ export function ReasoningPane({
     >
       <p className="mb-2 text-xs font-semibold">Computed engineering facts</p>
       {chain}
-      {entry.status !== "fallback" && (
+      {entry.status !== "fallback" && entry.errorCode !== "ai_disabled" && (
         <details className="mt-3 rounded border border-border p-3">
           <summary className="cursor-pointer text-sm font-semibold">Computed numeric explanation</summary>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm">
@@ -385,8 +379,13 @@ export function ReasoningPane({
           // access to the extraction-pack gate. The one retry affordance lives
           // in the surrounding detail row / triage card, where it can be
           // disabled and explained.
-          <p role="alert" className="text-sm text-fail">
-            {`Narrative unavailable: ${errorReasonText}. The computed verdict is unaffected.`}
+          <p
+            role={entry.errorCode === "ai_disabled" ? "status" : "alert"}
+            className={entry.errorCode === "ai_disabled" ? "text-sm text-muted-foreground" : "text-sm text-fail"}
+          >
+            {entry.errorCode === "ai_disabled"
+              ? "AI generation is off. The computed facts remain available above."
+              : `Narrative unavailable: ${errorReasonText}. The computed verdict is unaffected.`}
           </p>
         )}
         {entry.status === "fallback" && (

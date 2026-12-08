@@ -1,5 +1,6 @@
 "use client";
 
+import { AiPreferenceControl } from "@/components/wizard/ai-preference-control";
 import { buildCurrentReportSnapshot } from "@/lib/wizard/report-snapshot";
 
 /**
@@ -595,10 +596,10 @@ function AuditWriter({
 /** Status bar + extraction-failure banner (consumes the provider). */
 /** Status bar + extraction-failure banner (consumes the provider). */
 function StatusRegion() {
-  const { extraction } = useReasoning();
+  const { extraction, aiMode } = useReasoning();
   return (
     <>
-      {extraction.state === "failed" ? (
+      {aiMode === "automatic" && extraction.state === "failed" ? (
         <div
           role="alert"
           className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
@@ -608,6 +609,7 @@ function StatusRegion() {
           input and re-run the evaluation.
         </div>
       ) : null}
+      <AiPreferenceControl />
       <PipelineStatusBar />
     </>
   );

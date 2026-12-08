@@ -12,15 +12,16 @@
  * error entry and issues ZERO fetches.
  */
 import { useSyncExternalStore } from "react";
+import type { AiMode } from "@/hooks/use-ai-preference";
 import { safeTailHold } from "@/lib/reasoning/tokenizer";
 import { parseNarrativeFrame, type NarrativeRequest } from "@/lib/reasoning/schemas";
 
 export type NarrativeKey = string;
 
-/** Why an entry is in the error state. `extraction_not_ready` is the
- * pre-extraction skip; `upstream` is a real request/stream failure. The code
+/** Why an entry is in the error state. Skipped/interrupted requests can resume;
+ * `upstream` is a real request/stream failure. The code
  * drives auto-retry and status copy, so it is never inferred from the message. */
-export type NarrativeErrorCode = "extraction_not_ready" | "upstream";
+export type NarrativeErrorCode = "extraction_not_ready" | "ai_disabled" | "upstream";
 
 export interface NarrativeEntryState {
   status: "loading" | "streaming" | "complete" | "error" | "fallback";
@@ -41,6 +42,7 @@ export interface StoreTotals {
 export const FIFO_CAP = 3;
 export const EXTRACTION_SKIPPED_REASON =
   "Extraction has not completed — narrative generation was skipped.";
+export const AI_DISABLED_REASON = "AI is off in this browser. Enable Automatic to generate a narrative.";
 
 export interface NarrativeStore {
   get(key: NarrativeKey): NarrativeEntryState | undefined;
@@ -49,6 +51,7 @@ export interface NarrativeStore {
   open(key: NarrativeKey, payload: NarrativeRequest, opts: { allowNarration: boolean }): void;
   retry(key: NarrativeKey, payload: NarrativeRequest): void;
   abort(key: NarrativeKey): void;
+  setAiMode(mode: AiMode): void;
   totals(): StoreTotals;
   /** Model string from the last completed narrative (runtime-resolved, PLAT-05). */
   narrativeModel(): string | null;
@@ -68,11 +71,13 @@ export function narrativeKey(evaluatedAt: string, kind: "cml" | "ptmt", id: stri
 
 export function createNarrativeStore(): NarrativeStore {
   const entries = new Map<NarrativeKey, NarrativeEntryState>();
-  const controllers = new Map<NarrativeKey, AbortController>();
+  type Job = { key: NarrativeKey; payload: NarrativeRequest; controller: AbortController };
+  const jobs = new Map<NarrativeKey, Job>();
+  const active = new Set<Job>();
   const unresolved = new Set<string>();
   const listeners = new Set<() => void>();
-  const pending: Array<() => void> = [];
-  let inFlight = 0;
+  const pending: Job[] = [];
+  let aiMode: AiMode = "automatic";
   let fallbackServedFlag = false;
   let version = 0;
 
@@ -86,20 +91,19 @@ export function createNarrativeStore(): NarrativeStore {
   };
   /** Enqueue behind the FIFO cap (A3) or start immediately. */
   const enqueue = (key: NarrativeKey, payload: NarrativeRequest) => {
-    const start = () => runFetch(key, payload);
-    if (inFlight >= FIFO_CAP) pending.push(start);
-    else {
-      inFlight++;
-      start();
-    }
+    if (blocked(key)) return;
+    const job = { key, payload, controller: new AbortController() };
+    jobs.set(key, job);
+    pending.push(job);
+    pump();
   };
 
-  function runFetch(key: NarrativeKey, payload: NarrativeRequest) {
-    const controller = new AbortController();
-    controllers.set(key, controller);
+  function runFetch(job: Job) {
+    const { key, payload, controller } = job;
+    const current = () => aiMode === "automatic" && jobs.get(key) === job && !controller.signal.aborted;
     const finish = () => {
-      inFlight--;
-      controllers.delete(key);
+      active.delete(job);
+      if (jobs.get(key) === job) jobs.delete(key);
       pump();
     };
     fetch("/api/reasoning/narrative", {
@@ -109,13 +113,16 @@ export function createNarrativeStore(): NarrativeStore {
       signal: controller.signal,
     })
       .then(async (res) => {
+        if (!current()) { await res.body?.cancel(); return; }
         await consumeNarrativeStream(res, {
           onDelta: (text) => {
+            if (!current()) return;
             const cur = entries.get(key);
             if (!cur || cur.status === "complete" || cur.status === "fallback") return;
             setEntry(key, { ...cur, status: "streaming", text: cur.text + text });
           },
           onUsage: (u) => {
+            if (!current()) return;
             setEntry(key, {
               status: "complete",
               text: entries.get(key)?.text ?? "",
@@ -128,17 +135,21 @@ export function createNarrativeStore(): NarrativeStore {
             });
           },
           onRejected: (_reason, fallback) => {
+            if (!current()) return;
             fallbackServedFlag = true;
             setEntry(key, { status: "fallback", text: "", fallbackText: fallback });
           },
           onFallback: (fallback) => {
+            if (!current()) return;
             fallbackServedFlag = true;
             setEntry(key, { status: "fallback", text: "", fallbackText: fallback });
           },
           onError: (message) => {
+            if (!current()) return;
             setEntry(key, { status: "error", text: "", errorCode: "upstream", errorReason: message });
           },
           onDone: () => {
+            if (!current()) return;
             const cur = entries.get(key);
             if (cur && cur.status !== "complete" && cur.status !== "fallback" && cur.status !== "error") {
               setEntry(key, { ...cur, status: "complete" });
@@ -147,7 +158,7 @@ export function createNarrativeStore(): NarrativeStore {
         });
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) {
+        if (current()) {
           setEntry(key, {
             status: "error",
             text: "",
@@ -160,12 +171,31 @@ export function createNarrativeStore(): NarrativeStore {
   }
 
   function pump() {
-    while (inFlight < FIFO_CAP && pending.length > 0) {
-      const start = pending.shift();
-      if (!start) return;
-      inFlight++;
-      start();
+    while (aiMode === "automatic" && active.size < FIFO_CAP && pending.length > 0) {
+      const job = pending.shift()!;
+      if (jobs.get(job.key) !== job || job.controller.signal.aborted) continue;
+      active.add(job);
+      runFetch(job);
     }
+  }
+
+  function cancel(key: NarrativeKey) {
+    const job = jobs.get(key);
+    if (!job) return;
+    jobs.delete(key);
+    job.controller.abort();
+    active.delete(job);
+    const queued = pending.indexOf(job);
+    if (queued !== -1) pending.splice(queued, 1);
+  }
+
+  function blocked(key: NarrativeKey): boolean {
+    if (aiMode === "automatic") return false;
+    const cur = entries.get(key);
+    if (cur?.status !== "complete" && cur?.status !== "fallback") {
+      setEntry(key, { status: "error", text: "", errorCode: "ai_disabled", errorReason: AI_DISABLED_REASON });
+    }
+    return true;
   }
 
   return {
@@ -179,8 +209,9 @@ export function createNarrativeStore(): NarrativeStore {
     version: () => version,
 
     open(key, payload, opts) {
+      if (blocked(key)) return;
       const cur = entries.get(key);
-      if (cur && (cur.status === "complete" || cur.status === "streaming" || cur.status === "loading")) {
+      if (cur && (cur.status === "complete" || cur.status === "fallback" || cur.status === "streaming" || cur.status === "loading")) {
         return; // UI-31 cache: completed/streaming panes never refetch
       }
       if (!opts.allowNarration) {
@@ -197,20 +228,31 @@ export function createNarrativeStore(): NarrativeStore {
     },
 
     retry(key, payload) {
+      if (blocked(key)) return;
       // F-14-05: a rapid double-click on Retry can reach here twice before the
       // re-render removes the button. The first call already owns a request
       // (or a queued one), so a second must be a no-op, not a duplicate fetch.
       const cur = entries.get(key);
       if (cur?.status === "loading" || cur?.status === "streaming") return;
-      controllers.get(key)?.abort();
-      controllers.delete(key);
+      cancel(key);
       setEntry(key, { status: "loading", text: "" });
       enqueue(key, payload);
     },
 
     abort(key) {
-      controllers.get(key)?.abort();
-      controllers.delete(key);
+      cancel(key);
+      const cur = entries.get(key);
+      if (cur?.status === "loading" || cur?.status === "streaming") entries.delete(key);
+      emit();
+      pump();
+    },
+
+    setAiMode(mode) {
+      aiMode = mode;
+      if (mode === "automatic") return;
+      const interrupted = [...jobs.keys()];
+      for (const key of interrupted) cancel(key);
+      for (const key of interrupted) blocked(key);
     },
 
     totals() {

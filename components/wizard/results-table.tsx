@@ -319,7 +319,7 @@ export function ResultsTable({
   // CR-01/WR-01: ONE provider-owned store + narration gate for the whole app —
   // a second module-level store here would double the FIFO cap, hide CML
   // narratives from the status bar, and bypass the UI-41 allowNarration gate.
-  const { store, extraction, allowNarration, historyFor, metadataUnit } = useReasoning();
+  const { store, extraction, aiMode, allowNarration, historyFor, metadataUnit } = useReasoning();
   const { getEntry } = useNarrativeStream(store);
 
   const pageCount = Math.max(1, Math.ceil(readings.length / RESULTS_PAGE_SIZE));
@@ -380,7 +380,7 @@ export function ResultsTable({
     );
   };
 
-  const blockedReason = retryBlockedReason(extraction);
+  const blockedReason = retryBlockedReason(extraction, aiMode);
 
   // F-03: automatic recovery for rows the user opened before extraction
   // finished. The pass is idempotent: retry() moves an entry to `loading`

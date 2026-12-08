@@ -35,8 +35,8 @@ export function RetryNarrativeButton({
 }
 
 /**
- * Retry every entry the user opened before extraction finished, through the
- * store's normal FIFO queue. Entries are identified by an explicit error code,
+ * Resume entries interrupted by browser off or opened before extraction finished,
+ * through the store's normal FIFO queue. Entries use an explicit error code,
  * never by comparing message text. Idempotent: retry() moves an entry to
  * `loading` synchronously, so a second pass cannot duplicate a request.
  * Exported pure for the node and DOM suites.
@@ -53,7 +53,7 @@ export function retrySkippedEntries<T>(args: {
   args.items.forEach((item, index) => {
     const key = args.keyOf(item, index);
     const entry = args.store.get(key);
-    if (entry?.status !== "error" || entry.errorCode !== "extraction_not_ready") return;
+    if (entry?.status !== "error" || (entry.errorCode !== "extraction_not_ready" && entry.errorCode !== "ai_disabled")) return;
     args.store.retry(key, args.payloadOf(item, index));
     retried++;
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { AiPreferenceControl } from "@/components/wizard/ai-preference-control";
 import { useEffect, useRef } from "react";
 import { FolioRuntimeStatus } from "@/components/folio/FolioRuntimeStatus";
 import {
@@ -166,6 +167,7 @@ export function FolioControlPanel({
 
           <div className="mt-6 border-t border-[var(--rule)] pt-4">
             <p className="micro-upper">Server Reasoning &amp; Code Lookup Runtime</p>
+            <AiPreferenceControl />
             {open && <FolioRuntimeStatus />}
           </div>
         </div>

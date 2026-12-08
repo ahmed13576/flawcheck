@@ -19,6 +19,8 @@ report export case.
 | Real fallback route | Server capabilities show generation disabled; a history-complete reading renders computed fallback |
 | Controlled AI UI states | Synthetic extraction pack; narrative HTTP error, malformed SSE, explicit successful retry, cached return from report |
 | Extraction outage | Failed extraction prevents narrative requests and explains disabled retry |
+| Browser AI preference | Fresh automatic default; remembered off issues zero generation requests through hydration/reload; blocked storage and second-tab updates |
+| Cancellation and re-enable | Pending extraction/narration abort; obsolete response cannot appear; one replacement, completed extraction reuse and unopened panes remain idle |
 | Exports | Both CSV downloads match canonical bytes; signed PDF magic, title, page objects and decoded sign-off content |
 | Report persistence | Unsigned export gate; same-evaluation sign-off survives navigation and direct `/report`; fresh session redirects |
 | Scale demo | Historical benchmark warning in review/report; frozen 4,912-reading verdict composition; 480 interactive map points |

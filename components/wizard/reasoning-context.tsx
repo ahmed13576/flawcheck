@@ -8,8 +8,9 @@
  * aligned history seam (groupByCml re-run per evaluatedAt — lib/calc/
  * evaluate.ts maps inputs to readings 1:1 in order).
  *
- * allowNarration is true only when extraction is complete OR disabled —
- * never failed (Pitfall 5 client gate, UI-41). No hardcoded model IDs:
+ * allowNarration requires Automatic mode and extraction complete OR disabled.
+ * Browser off cancels session work; server-disabled preserves fallback semantics.
+ * No hardcoded model IDs:
  * badges come only from server responses (PLAT-05).
  */
 import {
@@ -19,8 +20,10 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { getAiPreference, subscribeAiPreference, useAiPreference, type AiMode } from "@/hooks/use-ai-preference";
 import {
   createNarrativeStore,
   type NarrativeStore,
@@ -56,7 +59,9 @@ export type ExtractionStatus =
  * and PT/MT cards) share one gate. A retry sent while extraction is pending,
  * running or failed carries `extraction: null` and the route answers 422.
  */
-export function retryBlockedReason(extraction: ExtractionStatus): string | null {
+export function retryBlockedReason(extraction: ExtractionStatus, aiMode: AiMode = "automatic"): string | null {
+  if (aiMode === "off") return "AI is off in this browser. Enable Automatic to retry.";
+  if (aiMode === "unknown") return "Checking the browser AI preference.";
   switch (extraction.state) {
     case "complete":
     case "disabled":
@@ -72,6 +77,7 @@ export function retryBlockedReason(extraction: ExtractionStatus): string | null 
 export interface ReasoningContextValue {
   store: NarrativeStore;
   extraction: ExtractionStatus;
+  aiMode: AiMode;
   allowNarration: boolean;
   historyFor(index: number): NarrativeHistory | null;
   /** CR-03: the declared metadata unit — narrative requests must carry it. */
@@ -85,9 +91,9 @@ export const ReasoningContext = createContext<ReasoningContextValue | null>(null
 interface CachedEvaluation {
   store: NarrativeStore;
   extraction: ExtractionStatus;
-  /** The in-flight extraction, so a route remount can re-attach instead of
-   * firing a duplicate request. */
-  extractionRun?: Promise<void>;
+  run?: { controller: AbortController };
+  listeners: Set<() => void>;
+  unsubscribe: () => void;
 }
 
 /**
@@ -100,23 +106,21 @@ interface CachedEvaluation {
 const EVALUATION_CACHE_LIMIT = 2;
 const evaluationCache = new Map<string, CachedEvaluation>();
 
-/** Drop the oldest SETTLED evaluation when the cap is exceeded. An in-flight
- * extraction is never evicted: its completion must still reach the cache, or a
- * later remount would re-spend the tokens. */
-function trimEvaluationCache(): void {
+/** Idle sessions are bounded, including evaluations created while AI is off.
+ * Active extraction and narrative work keeps its preference subscription. */
+function trimEvaluationCache(newest: string): void {
   while (evaluationCache.size > EVALUATION_CACHE_LIMIT) {
     let victim: string | undefined;
     for (const [key, session] of evaluationCache) {
-      if (
-        session.extraction.state === "complete" ||
-        session.extraction.state === "disabled" ||
-        session.extraction.state === "failed"
-      ) {
+      if (key !== newest && !session.run && session.store.streamingCount() === 0) {
         victim = key;
         break;
       }
     }
-    if (victim === undefined) return; // all remaining evaluations are in flight
+    if (victim === undefined) return; // soft cap while older work remains active
+    const evicted = evaluationCache.get(victim)!;
+    evicted.unsubscribe();
+    evicted.store.setAiMode("off");
     evaluationCache.delete(victim);
   }
 }
@@ -127,26 +131,63 @@ function evaluationSession(evaluatedAt: string): CachedEvaluation {
   const session: CachedEvaluation = {
     store: createNarrativeStore(),
     extraction: { state: "pending" },
+    listeners: new Set(),
+    unsubscribe: () => {},
   };
+  const syncPreference = () => {
+    const mode = getAiPreference().mode;
+    session.store.setAiMode(mode);
+    if (mode !== "automatic" && session.run) {
+      const run = session.run;
+      session.run = undefined;
+      run.controller.abort();
+      if (session.extraction.state === "running") setSessionExtraction(session, { state: "pending" });
+    }
+  };
+  session.unsubscribe = subscribeAiPreference(syncPreference);
+  syncPreference();
   evaluationCache.set(evaluatedAt, session);
-  trimEvaluationCache();
+  trimEvaluationCache(evaluatedAt);
   return session;
 }
 
-/** Replace fields on the cached session. The cache entries are immutable so a
- * mounted component never observes a value mutated behind React's back. */
-function updateEvaluationSession(
-  evaluatedAt: string,
-  patch: Partial<Pick<CachedEvaluation, "extraction" | "extractionRun">>,
-): void {
-  const existing = evaluationCache.get(evaluatedAt);
-  if (!existing) return;
-  evaluationCache.set(evaluatedAt, { ...existing, ...patch });
+function setSessionExtraction(session: CachedEvaluation, extraction: ExtractionStatus): void {
+  session.extraction = extraction;
+  for (const listener of session.listeners) listener();
+}
+
+function startSessionExtraction(session: CachedEvaluation, body: unknown): void {
+  const run = { controller: new AbortController() };
+  session.run = run;
+  setSessionExtraction(session, { state: "running" });
+  if (run.controller.signal.aborted) return;
+  void runExtractionRequest(
+    fetch,
+    body,
+    (state) => {
+      if (session.run === run && !run.controller.signal.aborted && getAiPreference().mode === "automatic") {
+        setSessionExtraction(session, state);
+      }
+    },
+    run.controller.signal,
+  ).finally(() => {
+    if (session.run === run) session.run = undefined;
+  });
 }
 
 /** Test seam: every DOM/provider test starts from an empty cache. */
 export function __resetReasoningEvaluationCache(): void {
+  for (const session of evaluationCache.values()) {
+    session.unsubscribe();
+    session.run?.controller.abort();
+    session.run = undefined;
+    session.store.setAiMode("off");
+  }
   evaluationCache.clear();
+}
+
+export function __getReasoningEvaluationCacheSizeForTests(): number {
+  return evaluationCache.size;
 }
 
 export interface ReasoningProviderProps {
@@ -178,21 +219,14 @@ export function ReasoningProvider({
   // for this mount and a new evaluation gets a new session.
   const [session] = useState<CachedEvaluation>(() => evaluationSession(evaluatedAt));
   const store = session.store;
-
-  const firedForRef = useRef<Set<string>>(new Set());
-  // A fresh evaluation (or a failed one, retried on remount as the only
-  // recovery path) starts in "running"; a remount reuses the cached terminal or
-  // in-flight state unchanged.
-  const shouldStart =
-    evaluatedAt.length > 0 &&
-    (session.extraction.state === "pending" || session.extraction.state === "failed");
-  const [extraction, setExtractionState] = useState<ExtractionStatus>(
-    shouldStart ? { state: "running" } : session.extraction,
+  const preference = useAiPreference();
+  const aiMode = preference.mode;
+  const attempted = useRef<typeof preference | null>(null);
+  const extraction = useSyncExternalStore(
+    (listener) => { session.listeners.add(listener); return () => { session.listeners.delete(listener); }; },
+    () => session.extraction,
+    () => session.extraction,
   );
-  const setExtraction = (state: ExtractionStatus) => {
-    updateEvaluationSession(evaluatedAt, { extraction: state });
-    setExtractionState(state);
-  };
 
   // Positionally aligned history seam: re-run groupByCml per evaluatedAt with
   // the SAME rows/mapping/units the reducer used — evaluate() maps inputs to
@@ -212,42 +246,14 @@ export function ReasoningProvider({
     };
   };
 
-  // ONE batched extraction per evaluatedAt (client-computed digest per R1).
-  //
-  // CR-02 (StrictMode deadlock): this effect deliberately registers NO
-  // cleanup and has NO cancellation channel. React 18/19 StrictMode
-  // double-invokes effects on mount (setup → cleanup → setup) with refs
-  // preserved: the historical `cancelled = true` cleanup discarded the only
-  // in-flight fetch (setup #2 early-returns on the firedForRef guard), pinning
-  // extraction at "running" forever in every dev run. React 18+ tolerates
-  // post-unmount setState on the same fiber, and firedForRef (keyed by
-  // evaluatedAt) keeps the fire-once-per-evaluation guarantee — see the
-  // runExtractionRequest contract and tests/wizard/reasoning-strictmode.test.ts.
+  // Session ownership survives unmount/StrictMode; only explicit off cancels.
   useEffect(() => {
-    if (!evaluatedAt || firedForRef.current.has(evaluatedAt)) return;
-    const cached = evaluationCache.get(evaluatedAt) ?? session;
-    // A terminal cached extraction means this evaluation already ran before a
-    // route remount; reuse it rather than spending the tokens twice. The state
-    // snapshot at render can still say "running" if the request settled between
-    // commit and this passive effect, so reconcile it explicitly.
-    if (cached.extraction.state === "complete" || cached.extraction.state === "disabled") {
-      firedForRef.current.add(evaluatedAt);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- external-store reconciliation
-      setExtractionState(cached.extraction);
-      return;
-    }
-    // A request still in flight is re-attached; the original wrapper updates
-    // the cache when it settles.
-    if (cached.extraction.state === "running" && cached.extractionRun) {
-      firedForRef.current.add(evaluatedAt);
-      void cached.extractionRun.then(() => {
-        const latest = evaluationCache.get(evaluatedAt);
-        if (latest) setExtractionState(latest.extraction);
-      });
-      return;
-    }
-    firedForRef.current.add(evaluatedAt);
-    updateEvaluationSession(evaluatedAt, { extraction: { state: "running" } });
+    if (aiMode !== "automatic") return;
+    if (!evaluatedAt || getAiPreference().mode !== "automatic" || session.run) return;
+    if (session.extraction.state === "complete" || session.extraction.state === "disabled") return;
+    // A failed request is retried on remount, never in an effect loop.
+    if (session.extraction.state === "failed" && attempted.current === preference) return;
+    attempted.current = preference;
     const dates = results.readings.map((r) => r.date).sort();
     const digest = {
       total: results.summary.total,
@@ -258,54 +264,43 @@ export function ReasoningProvider({
       dateRange: dates.length > 0 ? { from: dates[0], to: dates[dates.length - 1] } : null,
       units: { csvThickness: units.csvThickness, metadata: units.metadata },
     };
-    const run = runExtractionRequest(
-      fetch,
-      // CR-03: the strict metadata slice now carries the declared unit.
-      { metadata: { ...metadata, metadataUnit: units.metadata }, notes, indications, populationDigest: digest },
-      setExtraction,
-    );
-    updateEvaluationSession(evaluatedAt, { extractionRun: run });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per evaluatedAt
-  }, [evaluatedAt]);
+    startSessionExtraction(session, {
+      metadata: { ...metadata, metadataUnit: units.metadata }, notes, indications, populationDigest: digest,
+    });
+    // Extraction inputs are frozen by evaluatedAt; preference changes may restart cancelled work.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [evaluatedAt, preference, extraction, session]);
 
   const value = useMemo<ReasoningContextValue>(
     () => ({
       store,
       extraction,
-      allowNarration: extraction.state === "complete" || extraction.state === "disabled",
+      aiMode,
+      allowNarration: aiMode === "automatic" && (extraction.state === "complete" || extraction.state === "disabled"),
       historyFor,
       metadataUnit: units.metadata,
     }),
     // historyFor depends on `inputs`; extraction gates narration.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [store, extraction, inputs, units.metadata],
+    [store, extraction, aiMode, inputs, units.metadata],
   );
 
   return <ReasoningContext.Provider value={value}>{children}</ReasoningContext.Provider>;
 }
 
-/**
- * The ONE extraction request → state-machine mapping (CR-02): pure async, no
- * React, and deliberately NO cancellation/cleanup parameter. The route
- * contract: 200 {disabled:true} → `disabled`; non-200 or a missing usage
- * block → `failed` (loud, never a silent skip); success → `complete`. A
- * network/parse throw → `failed` with the error message. Because there is no
- * cancellation channel, a StrictMode setup → cleanup → setup sequence can
- * never discard the in-flight response — the first request's settlement is
- * the one that lands on the (preserved) fiber state. Exported for the node
- * test-suite (the hermetic suite has no DOM, so provider effects cannot run
- * there — tests/wizard/reasoning-strictmode.test.ts pins this contract).
- */
+/** Route contract mapping; the session owns cancellation and stale-run rejection. */
 export async function runExtractionRequest(
   fetchImpl: typeof fetch,
   body: unknown,
   onState: (s: ExtractionStatus) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   try {
     const res = await fetchImpl("/api/reasoning/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     });
     const json = (await res.json()) as {
       extraction: unknown;
@@ -331,7 +326,7 @@ export async function runExtractionRequest(
     }
     onState({ state: "complete", pack: json.extraction as ExtractionResult, usage: json.usage });
   } catch (e: unknown) {
-    onState({ state: "failed", message: e instanceof Error ? e.message : String(e) });
+    if (!signal?.aborted) onState({ state: "failed", message: e instanceof Error ? e.message : String(e) });
   }
 }
 
@@ -355,6 +350,7 @@ export function useReasoning(): ReasoningContextValue {
   return {
     store: fallbackStoreSingleton,
     extraction: { state: "disabled" },
+    aiMode: "automatic",
     allowNarration: true,
     historyFor: () => null,
     metadataUnit: "mm",

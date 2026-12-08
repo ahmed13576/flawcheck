@@ -1,3 +1,4 @@
+import { AiPreferenceControl } from "@/components/wizard/ai-preference-control";
 import { useCallback } from "react";
 import { blockingChecks, hasBlockers, metadataProblems, unchangedWizardDemoScope } from "@/lib/wizard/reducer";
 import { useWizard } from "@/components/wizard/wizard-context";
@@ -149,6 +150,7 @@ export function StageReview() {
         <aside aria-label="Evaluation data sharing" className="mt-3 space-y-2 border border-[var(--rule)] p-4 text-sm">
           <p>{MODEL_TRANSFER_COPY}</p>
           <p>{MODEL_DISABLE_SCOPE_COPY}</p>
+                <AiPreferenceControl />
         </aside>
         <div className="sticky bottom-0 z-20 mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ink)] bg-[var(--paper-raised)]/95 px-4 py-3 backdrop-blur-sm">
           <button

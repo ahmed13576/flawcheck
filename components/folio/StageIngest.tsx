@@ -1,3 +1,4 @@
+import { AiPreferenceControl } from "@/components/wizard/ai-preference-control";
 import { ChevronRight, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { MAX_FILE_BYTES } from "@/lib/ingest/validate";
 import { useWizard } from "@/components/wizard/wizard-context";
@@ -200,6 +201,7 @@ export function StageIngest() {
                 <p>{MODEL_TRANSFER_COPY}</p>
                 <p>{EXPORT_TRANSFER_COPY}</p>
                 <p>{MODEL_DISABLE_SCOPE_COPY}</p>
+                <AiPreferenceControl />
               </aside>
               <div className="flex flex-col gap-3">
                 <button

@@ -136,6 +136,10 @@ afterEach(() => {
 });
 
 describe("retryBlockedReason — WR-02 gate", () => {
+  it("blocks browser off or unresolved preference even with usable extraction", () => {
+    expect(retryBlockedReason({ state: "disabled" }, "off")).toContain("AI is off");
+    expect(retryBlockedReason({ state: "disabled" }, "unknown")).toContain("Checking");
+  });
   it("blocks while extraction is pending or running", () => {
     for (const state of ["pending", "running"] as const) {
       expect(retryBlockedReason({ state })).toBe(
@@ -226,6 +230,25 @@ describe("retrySkippedNarratives — F-03 automatic recovery", () => {
     expect(retrySkippedNarratives(args(store, true))).toBe(0);
     await settle();
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers only a requested AI-off row and rebuilds its payload from the current pack", async () => {
+    const store = createNarrativeStore();
+    const key = narrativeKey("E1", "cml", "r-1-0");
+    store.setAiMode("off");
+    store.open(key, payload(), { allowNarration: true });
+    expect(store.get(key)?.errorCode).toBe("ai_disabled");
+    expect(retrySkippedNarratives(args(store, false))).toBe(0);
+    store.setAiMode("automatic");
+    const currentPack = { ...PACK, cautions: ["New context"] };
+    const recovery = { ...args(store, true), readings: [READING, SECOND], extractionPack: currentPack };
+    expect(retrySkippedNarratives(recovery)).toBe(1);
+    expect(retrySkippedNarratives(recovery)).toBe(0);
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const sent = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(sent.extraction).toEqual(currentPack);
+    expect(store.get(narrativeKey("E1", "cml", "r-2-1"))).toBeUndefined();
   });
 
   it("retries every skipped row in one pass and stays idempotent", async () => {
@@ -339,6 +362,20 @@ describe("retrySkippedIndicationNarratives — PT/MT recovery (F-03, WR-03)", ()
     expect(store.get(key)?.status).toBe("complete");
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
     expect(run(store, true)).toBe(0);
+  });
+
+  it("recovers a PT/MT card requested while off once after re-enable", async () => {
+    const store = createNarrativeStore();
+    const key = narrativeKey("E1", "ptmt", "ind-1");
+    store.setAiMode("off");
+    store.open(key, ptmtPayload(), { allowNarration: true });
+    expect(run(store, false)).toBe(0);
+    store.setAiMode("automatic");
+    expect(run(store, true)).toBe(1);
+    expect(run(store, true)).toBe(0);
+    await settle();
+    expect(store.get(key)?.status).toBe("complete");
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing while narration is not allowed", () => {
