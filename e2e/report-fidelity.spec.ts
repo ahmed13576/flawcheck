@@ -150,8 +150,8 @@ test("multilingual report downloads preserve input and unsupported glyphs offer 
   expect((await response).status()).toBe(422);
   await expect(page.getByRole("alert").filter({ hasText: /Use Print report to save a PDF/ })).toBeVisible();
   await expect(button(page, "Print report")).toBeEnabled();
-  await expect(button(page, "Download PDF")).toBeEnabled();
+  await expect(button(page, "Retry PDF download")).toBeEnabled();
   await field(page, "Signature required").fill("Ирина");
-  await download(page, info, "Download PDF", "unicode-recovered.pdf");
+  await download(page, info, "Retry PDF download", "unicode-recovered.pdf");
   await expect(page.getByRole("alert").filter({ hasText: /cannot be preserved in the downloaded PDF/ })).toHaveCount(0);
 });
