@@ -344,29 +344,32 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           )}
         </View>
 
-        {/* 5) Register-order severity matrix */}
-        {heatmapItems.length > 0 && (
-          <View style={{ marginTop: 4 }} wrap={false}>
-            <Text style={styles.section} minPresenceAhead={28}>CML severity matrix</Text>
-            {/* The matrix chooses display columns for its population and frame. */}
-            <PdfHeatmap cmls={heatmapItems} width={360} height={heatmapItems.length > 100 ? 150 : 90} />
+        {/* Pair the matrix with its meanings in the otherwise empty right column. */}
+        <View style={{ marginTop: 4 }} wrap={false}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+            {heatmapItems.length > 0 && <View style={{ width: "50%" }}>
+              <Text style={styles.section}>CML severity matrix</Text>
+              <PdfHeatmap cmls={heatmapItems} width={360} height={heatmapItems.length > 100 ? 150 : 90} />
+            </View>}
+            <View style={{ width: heatmapItems.length > 0 ? "50%" : "100%", paddingLeft: heatmapItems.length > 0 ? 12 : 0 }}>
+              <Text style={styles.section}>Verdict glossary</Text>
+              {VERDICT_GLOSSARY_ORDER.map((verdict) => {
+                const entry = VERDICT_GLOSSARY[verdict];
+                return (
+                  <View key={verdict} style={{ marginBottom: 4 }}>
+                    <Text style={styles.small}>{`${verdictLabel(verdict)} — ${entry.plain}`}</Text>
+                    <Text style={styles.monoSmall}>{entry.citationId ? citationRef(entry.citationId) : ""}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+          {heatmapItems.length > 0 && (
             <Text style={styles.monoSmall}>
               One cell per CML in register order, coloured by historical-minimum disposition; not a physical location map.
             </Text>
-          </View>
-        )}
-
-        {/* 6) Verdict glossary */}
-        <Text style={styles.section} minPresenceAhead={28}>Verdict glossary</Text>
-        {VERDICT_GLOSSARY_ORDER.map((verdict) => {
-          const entry = VERDICT_GLOSSARY[verdict];
-          return (
-            <View key={verdict}>
-              <Text style={styles.small}>{`${verdictLabel(verdict)} — ${entry.plain}`}</Text>
-              <Text style={styles.monoSmall}>{entry.citationId ? citationRef(entry.citationId) : ""}</Text>
-            </View>
-          );
-        })}
+          )}
+        </View>
 
         {footer}
       </Page>
