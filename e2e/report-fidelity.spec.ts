@@ -50,6 +50,9 @@ async function artifacts(page: Page, info: TestInfo, count: number) {
 async function printArtifact(page: Page, info: TestInfo, name: string) {
   await page.emulateMedia({ media: "print" });
   const report = page.getByRole("article", { name: "Printable inspection report", exact: true });
+  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
   await expect(report).toHaveCSS("page", "folio-report");
   await expect(report.locator("thead").first()).toHaveCSS("display", "table-header-group");
   await expect(report.locator("table").first()).toHaveCSS("min-width", "0px");
@@ -102,6 +105,9 @@ test("subset report retains canonical digest and every CML with readable continu
   await expect(page.getByText("Showing 51–100 of 420", { exact: true })).toBeVisible();
   await printArtifact(page, info, "selected-measurement-page-print.pdf");
   await expect(page.getByText(/The browser prints this page of measurements/)).toBeVisible();
+  await page.goto("/report");
+  await expect(page.getByRole("heading", { name: "FlawCheck Inspection Report", exact: true })).toBeVisible();
+  await printArtifact(page, info, "direct-report-print.pdf");
 });
 
 test("full benchmark PDF retains all 480 CMLs, canonical bytes and its warning", async ({ page }, info) => {

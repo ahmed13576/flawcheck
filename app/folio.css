@@ -1927,6 +1927,10 @@ dialog.theme-panel::backdrop {
   margin: 12mm;
 }
 @media print {
+  /* The dark root canvas also paints page margins when background printing is
+     enabled. Scope the paper canvas to reports, including direct /report. */
+  html:has(.report-paper),
+  body:has(.report-paper) { background: #ffffff !important; color: #121116; color-scheme: light; }
   .folio-root { background: #ffffff !important; color: #121116 !important; }
   header.band, .colophon, .print\:hidden { display: none !important; }
   .spread--hero { padding-top: 0 !important; }
