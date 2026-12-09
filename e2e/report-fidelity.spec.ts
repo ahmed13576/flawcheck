@@ -118,3 +118,40 @@ test("full benchmark PDF retains all 480 CMLs, canonical bytes and its warning",
   expect(text).toContain(compact("nine groups"));
   expect(text).toContain(compact("Register-order CML severity matrix"));
 });
+
+test("multilingual report downloads preserve input and unsupported glyphs offer browser printing", async ({ page }, info) => {
+  const csv = header + [
+    "J-2020,配管A,A1,12,2020-01-01",
+    "J-2024,配管A,A1,11,2024-01-01",
+    "R-2024,Труба,B1,10,2024-01-01",
+  ].join("\n") + "\n";
+  await page.goto("/");
+  await upload(page, csv, "検査記録.csv");
+  await metadata(page);
+  await evaluate(page);
+  await button(page, /^04\s*Report$/).click();
+  await sign(page);
+  await field(page, "Name required").fill("田中 明");
+  await field(page, "Certification required").fill("試験専用");
+  await field(page, "Signature required").fill("Ирина");
+  const pendingPayload = page.waitForRequest(request => request.url().endsWith("/api/report/pdf") && request.method() === "POST");
+  const pdf = await download(page, info, "Download PDF", "unicode-report.pdf");
+  await writeFile(info.outputPath("unicode-input.json"), JSON.stringify((await pendingPayload).postDataJSON(), null, 2));
+  expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+  await expect(field(page, "Name required")).toHaveValue("田中 明");
+  await expect(field(page, "Signature required")).toHaveValue("Ирина");
+  const canonical = (await download(page, info, "Download CSV", "unicode-canonical.csv")).toString("utf8");
+  expect(canonical).toContain("配管A / A1");
+  expect(canonical).toContain("Труба / B1");
+
+  await field(page, "Signature required").fill("😀");
+  const response = page.waitForResponse(result => result.url().endsWith("/api/report/pdf") && result.request().method() === "POST");
+  await button(page, "Download PDF").click();
+  expect((await response).status()).toBe(422);
+  await expect(page.getByRole("alert").filter({ hasText: /Use Print report to save a PDF/ })).toBeVisible();
+  await expect(button(page, "Print report")).toBeEnabled();
+  await expect(button(page, "Download PDF")).toBeEnabled();
+  await field(page, "Signature required").fill("Ирина");
+  await download(page, info, "Download PDF", "unicode-recovered.pdf");
+  await expect(page.getByRole("alert").filter({ hasText: /cannot be preserved in the downloaded PDF/ })).toHaveCount(0);
+});

@@ -9,13 +9,14 @@
  * SERVER module — no "use client".
  */
 import React from "react";
+import { PDF_BODY_FONTS, PDF_BOLD_FONTS } from "@/lib/report/pdf-fonts";
 import { Svg, Rect, G, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { calcCmlHeatmapGeometry, type CmlHeatmapItem } from "@/lib/analytics/geometry";
 
 const styles = StyleSheet.create({
   container: { marginVertical: 6 },
-  header: { fontSize: 10, fontFamily: "Helvetica-Bold", color: "#0f172a", marginBottom: 3 },
-  legend: { fontSize: 8, fontFamily: "Helvetica", color: "#333333", marginTop: 2 },
+  header: { fontSize: 10, fontFamily: PDF_BOLD_FONTS, color: "#0f172a", marginBottom: 3 },
+  legend: { fontSize: 8, fontFamily: PDF_BODY_FONTS, color: "#333333", marginTop: 2 },
 });
 
 export interface PdfHeatmapProps {

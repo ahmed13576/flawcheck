@@ -17,7 +17,7 @@
  * Every value is a TypeScript-evaluated field. Clause references are composed by
  * citationRef from citations.json — cite-don't-quote, no hardcoded clause text.
  * Thresholds are derived from snapshot metadata, not from demo literals.
- * Styling: built-in Helvetica (body) + Courier (numeric) — no Font.register.
+ * Styling: Helvetica (body) + Courier (numeric), with a bundled Unicode fallback.
  */
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import type { ReportSnapshot, ReportSignOff } from "@/lib/report/session-snapshot";
@@ -47,16 +47,17 @@ import { PdfHeatmap } from "@/components/report/pdf-heatmap";
 import { buildCmlSummaries, topCriticalCmls, type CmlSummaryRow } from "@/lib/calc/cml-summary";
 import { toMm } from "@/lib/calc/units";
 import { roundTo } from "@/lib/calc/round";
+import { PDF_BODY_FONTS, PDF_MONO_FONTS } from "@/lib/report/pdf-fonts";
 
 const styles = StyleSheet.create({
-  page: { fontFamily: "Helvetica", fontSize: 8, color: "#111111", padding: 24, paddingBottom: 38 },
+  page: { fontFamily: PDF_BODY_FONTS, fontSize: 8, color: "#111111", padding: 24, paddingBottom: 38 },
   title: { fontSize: 16, fontWeight: 700 },
   subtitle: { fontSize: 8, color: "#333333", marginTop: 2 },
   section: { fontSize: 10, fontWeight: 700, marginTop: 8, marginBottom: 4 },
   small: { fontSize: 8, lineHeight: 1.25 },
   metaRowSmall: { fontSize: 8, color: "#333333", marginTop: 3 },
-  mono: { fontFamily: "Courier", fontSize: 7 },
-  monoSmall: { fontFamily: "Courier", fontSize: 7, color: "#444444" },
+  mono: { fontFamily: PDF_MONO_FONTS, fontSize: 7 },
+  monoSmall: { fontFamily: PDF_MONO_FONTS, fontSize: 7, color: "#444444" },
   card: { borderWidth: 0.6, borderColor: "#b8c4d6", padding: 4, marginTop: 3, backgroundColor: "#f6f8fb" },
   alert: { borderWidth: 0.8, borderColor: "#991b1b", padding: 4, marginTop: 3, backgroundColor: "#fff1f2" },
   grid: { flexDirection: "row", flexWrap: "wrap", marginTop: 2 },

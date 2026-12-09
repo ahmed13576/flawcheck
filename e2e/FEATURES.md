@@ -23,6 +23,7 @@ report export case.
 | Cancellation and re-enable | Pending extraction/narration abort; obsolete response cannot appear; one replacement, completed extraction reuse and unopened panes remain idle |
 | Exports | Both CSV downloads match canonical bytes; signed PDF magic, title, page objects and decoded sign-off content |
 | PDF fidelity | Ordinary long labels, unknown history, quality flags and long sign-off; subset/full exports retain every CML, canonical digest, warnings and citations |
+| Multilingual PDF | Local font fallback, unchanged Japanese/Cyrillic input and CSV, actual PDF downloads, safe unsupported-character message and corrected retry |
 | Print layout | Named A4 landscape report pages, repeated table heads, draft and entered-sign-off output, and explicit selected-measurement-page scope |
 | Report persistence | Unsigned export gate; same-evaluation sign-off survives navigation and direct `/report`; fresh session redirects |
 | Scale demo | Historical benchmark warning in review/report; frozen 4,912-reading verdict composition; 480 interactive map points |

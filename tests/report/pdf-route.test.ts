@@ -97,6 +97,16 @@ function post(payload: unknown | string): Promise<Response> {
 }
 
 describe("POST /api/report/pdf", () => {
+  it("rejects unsupported rendered characters with a safe actionable 422 instead of corrupting text", async () => {
+    const payload = body({ signOff: { ...SIGN_OFF, signature: "Synthetic unsupported \u{1f9ea}" } });
+    const res = await post(payload);
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      code: "pdf_unsupported_characters",
+      error: "This report contains characters that cannot be preserved in the downloaded PDF. Use Print report to save a PDF with your browser's fonts.",
+    });
+  }, 30_000);
+
   it("returns 200 with real %PDF bytes and correct headers for a signed-off snapshot (UI-49)", async () => {
     const res = await post(body());
     expect(res.status).toBe(200);

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ReportDocument } from "@/components/report/report-document";
 import { readReportAudit } from "@/lib/report/audit";
 import { isSignOffComplete, withSignOff, writeReportSnapshot, type ReportSignOff, type ReportSnapshot } from "@/lib/report/session-snapshot";
+import { PDF_UNSUPPORTED_CHARACTERS_CODE, PDF_UNSUPPORTED_CHARACTERS_MESSAGE } from "@/lib/report/pdf-export-error";
 
 const EXPORT_TIMEOUT_MS = 30_000;
 
@@ -33,7 +34,16 @@ function useReportDownload(kind: "pdf" | "csv") {
         body: JSON.stringify({ snapshot, audit }),
         signal: controller.signal,
       });
-      if (!response.ok) throw new Error("Report download failed");
+      if (!response.ok) {
+        if (kind === "pdf" && response.status === 422) {
+          const detail: unknown = await response.json().catch(() => null);
+          if (detail && typeof detail === "object" && "code" in detail && detail.code === PDF_UNSUPPORTED_CHARACTERS_CODE) {
+            if (active.current === controller) setError(PDF_UNSUPPORTED_CHARACTERS_MESSAGE);
+            return;
+          }
+        }
+        throw new Error("Report download failed");
+      }
       const blob = await response.blob();
       controller.signal.throwIfAborted();
       const url = URL.createObjectURL(blob);

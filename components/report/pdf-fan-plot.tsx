@@ -13,6 +13,7 @@
  */
 import React from "react";
 import { Svg, Path, Line, Circle, Rect, G, Text, View, StyleSheet } from "@react-pdf/renderer";
+import { PDF_BODY_FONTS, PDF_BOLD_FONTS } from "@/lib/report/pdf-fonts";
 import type { FanPlotGeometry } from "@/lib/analytics/geometry";
 /**
  * SVG <Text> typography helper. The renderer runtime reads fontSize and
@@ -28,12 +29,12 @@ const SvgText = ({ ...props }: SvgTextProps) => <Text {...(props as React.Compon
 
 const styles = StyleSheet.create({
   container: { marginVertical: 6 },
-  header: { fontSize: 9, fontFamily: "Helvetica-Bold", color: "#0f172a", marginBottom: 3 },
-  caption: { fontSize: 8, fontFamily: "Helvetica", color: "#333333", marginTop: 2 },
+  header: { fontSize: 9, fontFamily: PDF_BOLD_FONTS, color: "#0f172a", marginBottom: 3 },
+  caption: { fontSize: 8, fontFamily: PDF_BODY_FONTS, color: "#333333", marginTop: 2 },
   legend: { flexDirection: "row", flexWrap: "wrap", marginTop: 3 },
   legendItem: { flexDirection: "row", alignItems: "center", marginRight: 12, marginBottom: 4, maxWidth: "100%" },
   swatch: { width: 9, height: 5, marginRight: 3 },
-  legendText: { fontSize: 8, fontFamily: "Helvetica", color: "#222222", flexShrink: 1 },
+  legendText: { fontSize: 8, fontFamily: PDF_BODY_FONTS, color: "#222222", flexShrink: 1 },
 });
 
 export interface PdfFanPlotProps {
