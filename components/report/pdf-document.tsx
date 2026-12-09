@@ -208,6 +208,7 @@ export function buildClauseReferenceLines(requiredMm: number | null, gaugeMm: nu
 
 export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | null | undefined) {
   const signedOff: ReportSignOff | null = snapshot.signOff ?? null;
+  const compactSignOff = Object.values(signedOff ?? {}).every(value => value.length <= 80 && !/[\r\n]/.test(value));
   const chipText = signedOff ? `Sign-off entered by ${signedOff.name}` : "Draft · Pending inspector sign-off";
   const unitLine = REPORT_UNIT_ASSUMPTION_COPY.replace("{csv}", snapshot.units.csvThickness).replace(
     "{meta}",
@@ -499,9 +500,9 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           <Text style={styles.monoSmall}>audit: — (no telemetry recorded)</Text>
         )}
 
-        {/* Character limits still permit many newlines. Keep the introduction
-            together while letting the entered values continue across sheets. */}
-        <View>
+        {/* Compact fields travel with their introduction. Long or multiline
+            entries remain splittable rather than overflowing the paper. */}
+        <View wrap={!compactSignOff}>
         <View wrap={false} minPresenceAhead={40}>
           <Text style={styles.section}>Inspector sign-off</Text>
           <Text style={styles.small}>{ENTERED_SIGN_OFF_COPY}</Text>
