@@ -15,12 +15,16 @@ function pdfText(bytes: Buffer): string {
 const compact = (text: string) => text.replace(/[^a-z0-9]/gi, "").toLowerCase();
 
 async function download(page: Page, info: TestInfo, label: string, name: string) {
-  const pending = page.waitForEvent("download");
+  // The report client allows 30 seconds for its full-register export. The
+  // ordinary 12-second action budget must not truncate that product contract.
+  const started = performance.now();
+  const pending = page.waitForEvent("download", { timeout: 35_000 });
   await button(page, label).click();
   const result = await pending;
   const path = info.outputPath(name);
   await result.saveAs(path);
   await info.attach(name, { path, contentType: name.endsWith("pdf") ? "application/pdf" : "text/csv" });
+  await info.attach(`${name}-duration`, { body: Buffer.from(JSON.stringify({ milliseconds: Math.round(performance.now() - started) })), contentType: "application/json" });
   return readFile(path);
 }
 

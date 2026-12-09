@@ -309,6 +309,25 @@ describe("readable PDF chart and table coverage", () => {
     expect(collectText(matrix).join(" ")).toContain("Register-order");
   });
 
+  it.each([5_000, 50_000])("fits every cell of a %i-point register in the printed viewBox", (count) => {
+    const seed = toHeatmapItems([reading()])[0];
+    const items = Array.from({ length: count }, (_, index) =>
+      Object.freeze({ ...seed, cmlId: `POINT-${index}`, x: 17, y: 29 }));
+    Object.freeze(items);
+    const matrix = PdfHeatmap({ cmls: items, width: 360, height: 150 });
+    const svg = (matrix.props.children as PdfNode[]).find(node => typeName(node.type) === "svg");
+    expect(svg?.props).toMatchObject({ width: 360, height: 150 });
+    const [left, top, viewWidth, viewHeight] = String(svg!.props!.viewBox).split(" ").map(Number);
+    const cells = nodes(svg).filter(node => node.props?.opacity === 0.3);
+    expect(cells).toHaveLength(count);
+    const outside = cells.find(cell => {
+      const { x, y, width, height } = cell.props as { x: number; y: number; width: number; height: number };
+      return width <= 0 || height <= 0 || x < left - 0.01 || y < top - 0.01 ||
+        x + width > left + viewWidth + 0.01 || y + height > top + viewHeight + 0.01;
+    });
+    expect(outside).toBeUndefined();
+  });
+
   it("fits the Top 10 header and rows into the same complete printable width", () => {
     const doc = buildPdfDocument(snapshot(multiPointReadings()), null);
     const header = nodes(doc).find(node => collectText(node.props?.children).join(" ") === "Rank CML Hist min/latest Req P/S/G Valid ST/LT Gov/raw RL Flags Disposition");

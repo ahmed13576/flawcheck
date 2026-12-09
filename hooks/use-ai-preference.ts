@@ -7,6 +7,7 @@ export interface AiPreference { mode: AiMode; persistent: boolean }
 export const AI_PREFERENCE_STORAGE_KEY = "flawcheck.ai-preference.v1";
 const serverSnapshot: AiPreference = { mode: "unknown", persistent: true };
 let snapshot = serverSnapshot;
+let hasUnsavedChoice = false;
 const listeners = new Set<() => void>();
 let listening = false;
 
@@ -28,6 +29,8 @@ export function getAiPreference(): AiPreference {
 }
 
 function onStorage(event: StorageEvent) {
+  // A failed local write leaves the stored value older than this visit's choice.
+  if (hasUnsavedChoice) return;
   if (event.key !== AI_PREFERENCE_STORAGE_KEY && event.key !== null) return;
   try {
     const storage = window.localStorage;
@@ -57,14 +60,14 @@ export function subscribeAiPreference(listener: () => void): () => void {
 }
 
 export function setAiPreference(mode: "automatic" | "off"): void {
-  let persistent = true;
   try {
     window.localStorage.setItem(AI_PREFERENCE_STORAGE_KEY, mode);
+    hasUnsavedChoice = false;
   } catch {
-    persistent = false;
+    hasUnsavedChoice = true;
   }
   // Synchronous publication also cancels requests owned by unmounted sessions.
-  publish(mode, persistent);
+  publish(mode, !hasUnsavedChoice);
 }
 
 export function useAiPreference(): AiPreference {
@@ -74,6 +77,7 @@ export function useAiPreference(): AiPreference {
 export function __resetAiPreferenceForTests(): void {
   if (listening && typeof window !== "undefined") window.removeEventListener("storage", onStorage);
   listening = false;
+  hasUnsavedChoice = false;
   listeners.clear();
   snapshot = serverSnapshot;
 }

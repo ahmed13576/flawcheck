@@ -35,6 +35,12 @@ export function PdfHeatmap({
   const columns = Math.max(1, Math.min(cmls.length, Math.ceil(Math.sqrt(cmls.length * width / height))));
   const displayItems = cmls.map((item, index) => ({ ...item, x: index % columns + 1, y: Math.floor(index / columns) + 1 }));
   const geo = calcCmlHeatmapGeometry(displayItems, width, height);
+  // The shared geometry centers its grid and gives cells a minimum size.
+  // Expand the vector viewBox around that center when a dense grid exceeds the paper frame.
+  const rows = Math.ceil(cmls.length / columns);
+  const scale = Math.max(1, columns * geo.cellSize / width, rows * geo.cellSize / height);
+  const viewWidth = width * scale;
+  const viewHeight = height * scale;
   const counts = {
     accept: cmls.filter((c) => c.verdict === "accept").length,
     re_check: cmls.filter((c) => c.verdict === "re_check").length,
@@ -47,7 +53,7 @@ export function PdfHeatmap({
       <Svg
         width={width}
         height={height}
-        viewBox={`0 0 ${width} ${height}`}
+        viewBox={`${(width - viewWidth) / 2} ${(height - viewHeight) / 2} ${viewWidth} ${viewHeight}`}
       >
         {/* Cell fills — the severity matrix body */}
         {geo.items.map((item) => (

@@ -4,6 +4,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { AI_PREFERENCE_STORAGE_KEY, __resetAiPreferenceForTests, getAiPreference, setAiPreference, subscribeAiPreference, useAiPreference } from "@/hooks/use-ai-preference";
+import { ReasoningProvider, __resetReasoningEvaluationCache } from "@/components/wizard/reasoning-context";
+import { createInitialSession } from "@/lib/wizard/reducer";
 
 beforeEach(() => { localStorage.clear(); __resetAiPreferenceForTests(); });
 afterEach(() => { vi.restoreAllMocks(); __resetAiPreferenceForTests(); });
@@ -33,6 +35,46 @@ it("keeps an explicit off effective when storage throws", () => {
   expect(getAiPreference()).toEqual({ mode: "automatic", persistent: false });
   setAiPreference("off");
   expect(getAiPreference()).toEqual({ mode: "off", persistent: false });
+});
+
+it("keeps extraction off across queued storage events after a failed write", async () => {
+  const session = createInitialSession();
+  const results = {
+    readings: [], indications: [], citationsUsed: [],
+    summary: { total: 0, locations: 0, accept: 0, reCheck: 0, fail: 0 },
+  };
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ disabled: true }));
+  const root = createRoot(document.createElement("div"));
+  const queuedClear = new StorageEvent("storage", { key: null, storageArea: localStorage });
+  const queuedAutomatic = new StorageEvent("storage", {
+    key: AI_PREFERENCE_STORAGE_KEY, newValue: "automatic", storageArea: localStorage,
+  });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new DOMException("full", "QuotaExceededError"); });
+  setAiPreference("off");
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  env.IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    await act(async () => { root.render(
+      <ReasoningProvider {...session} {...session.ptmt} results={results} evaluatedAt="test-unsaved-off">{null}</ReasoningProvider>,
+    ); });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    await act(async () => {
+      window.dispatchEvent(queuedClear);
+      window.dispatchEvent(queuedAutomatic);
+    });
+    expect(getAiPreference()).toEqual({ mode: "off", persistent: false });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    // A successful local write restores normal cross-tab synchronization.
+    await act(async () => { setAiPreference("off"); });
+    expect(getAiPreference()).toEqual({ mode: "off", persistent: true });
+    localStorage.removeItem(AI_PREFERENCE_STORAGE_KEY);
+    await act(async () => { window.dispatchEvent(queuedClear); });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => { root.unmount(); });
+    __resetReasoningEvaluationCache();
+    delete env.IS_REACT_ACT_ENVIRONMENT;
+  }
 });
 
 it("applies a cross-tab storage update and removal", () => {
