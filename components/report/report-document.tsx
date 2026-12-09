@@ -135,7 +135,7 @@ export function ReportDocument({
   const pageEnd = Math.min(safeTablePage * REPORT_PAGE_SIZE, totalReadings);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 print:max-w-none">
       {/* Top banner — on the dark chrome, per the mock. */}
       {variant === "preview" ? (
         <section
@@ -466,7 +466,7 @@ export function ReportDocument({
                 : "All readings and indications accept — no clause-cited exceptions in this evaluation."}
             </p>
           ) : (
-            <ol className="flex list-decimal flex-col gap-3 pl-6 text-sm leading-6 print:block print:space-y-1 print:pl-14 print:leading-snug">
+            <ol className="report-conclusions flex list-decimal flex-col gap-3 pl-6 text-sm leading-6 print:block print:space-y-1 print:pl-14 print:leading-snug">
               {conclusions.map((line, i) => (
                 <li
                   key={`${i}-${line.citationId ?? "nocite"}`}

@@ -1922,8 +1922,38 @@ dialog.theme-panel::backdrop {
 }
 
 /* Print CSS */
+@page folio-report {
+  size: A4 landscape;
+  margin: 12mm;
+}
 @media print {
   .folio-root { background: #ffffff !important; color: #121116 !important; }
   header.band, .colophon, .print\:hidden { display: none !important; }
   .spread--hero { padding-top: 0 !important; }
+  .report-paper {
+    page: folio-report;
+    width: 100%;
+    max-width: none;
+    color: #121116;
+    background: #ffffff;
+    font-size: 10pt;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .report-paper h1 { font-size: 18pt; }
+  .report-paper h2 { font-size: 13pt; }
+  .report-paper h1,
+  .report-paper h2,
+  .report-paper h3 { break-after: avoid-page; }
+  .report-paper p,
+  .report-paper li { orphans: 3; widows: 3; }
+  .report-paper [role="region"] { overflow: visible; max-height: none; }
+  .report-paper table { width: 100%; min-width: 0; font-size: 8pt; }
+  .report-paper thead { display: table-header-group; }
+  .report-paper tr { break-inside: avoid-page; }
+  .report-paper th,
+  .report-paper td { padding: 4pt; overflow-wrap: anywhere; }
+  .report-paper th { color: #121116; font-weight: 600; }
+  .report-conclusions li { break-inside: avoid-page; margin-bottom: 6pt; }
 }
+

@@ -10,7 +10,8 @@
  * governing rate. The pure heatmap seam (toHeatmapItems) stays pinned here.
  */
 import { describe, it, expect } from "vitest";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { Document, Page, Text, renderToBuffer } from "@react-pdf/renderer";
+import { cloneElement, createElement } from "react";
 import {
   buildClauseReferenceLines,
   buildPdfDocument,
@@ -19,6 +20,9 @@ import {
 } from "@/components/report/pdf-document";
 import type { ReportSnapshot } from "@/lib/report/session-snapshot";
 import type { ReadingResult } from "@/lib/ingest/session";
+import { PdfHeatmap } from "@/components/report/pdf-heatmap";
+import { PdfFanPlot } from "@/components/report/pdf-fan-plot";
+import { calcFanPlotGeometry } from "@/lib/analytics/geometry";
 
 function reading(overrides: Partial<ReadingResult> = {}): ReadingResult {
   return {
@@ -142,6 +146,192 @@ function collectText(node: unknown, acc: string[] = []): string[] {
   else if (children) collectText(children, acc);
   return acc;
 }
+
+interface PdfNode {
+  type?: unknown;
+  props?: Record<string, unknown> & { children?: unknown };
+}
+
+interface RenderedNode {
+  type?: string;
+  box?: { top: number; height: number };
+  lines?: Array<{ string: string; box: { y: number; height: number } }>;
+  children?: RenderedNode[];
+}
+
+async function renderedPages(document: ReturnType<typeof buildPdfDocument>): Promise<RenderedNode[]> {
+  let layout: RenderedNode | undefined;
+  await renderToBuffer(cloneElement(document, { onRender: (result: unknown) => {
+    // The installed renderer exposes its paginated layout through onRender;
+    // inspect line boxes as well as PDF bytes, which can contain off-page text.
+    layout = (result as { _INTERNAL__LAYOUT__DATA_: RenderedNode })._INTERNAL__LAYOUT__DATA_;
+  } }));
+  expect(layout).toBeDefined();
+  return layout!.children!;
+}
+
+function pageLines(page: RenderedNode): Array<{ text: string; top: number; bottom: number }> {
+  const lines: Array<{ text: string; top: number; bottom: number }> = [];
+  function visit(node: RenderedNode, parentTop: number): void {
+    const top = parentTop + (node.box?.top ?? 0);
+    // Textkit retains original line offsets in continuation fragments; the
+    // PDF renderer translates each fragment's first line back to its box top.
+    const originY = node.lines?.[0]?.box.y ?? 0;
+    for (const line of node.lines ?? []) {
+      lines.push({ text: line.string, top: top + line.box.y - originY, bottom: top + line.box.y - originY + line.box.height });
+    }
+    for (const child of node.children ?? []) visit(child, top);
+  }
+  for (const child of page.children ?? []) visit(child, 0);
+  return lines;
+}
+
+function nodes(node: unknown): PdfNode[] {
+  if (Array.isArray(node)) return node.flatMap(nodes);
+  if (!node || typeof node !== "object") return [];
+  const element = node as PdfNode;
+  if (typeof element.type === "function") return nodes(element.type(element.props));
+  return [element, ...nodes(element.props?.children)];
+}
+
+describe("readable PDF chart and table coverage", () => {
+  it("continues full multiline fan legend identities without placing their final lines off-page", async () => {
+    const geometry = calcFanPlotGeometry(Array.from({ length: 5 }, (_, index) => ({
+      cmlId: `FAN-${index}\n${"\n".repeat(80)}LEGEND-END-${index}`,
+      points: [{ date: "2020-01-01", thicknessMm: 10 }, { date: "2024-01-01", thicknessMm: 9 }],
+      tRequiredMm: 6.35, governingRateMmYr: 0.25,
+    })), 700, 185, 0.1);
+    expect(geometry.series.every(series => series.cmlId.length <= 100)).toBe(true);
+    const document = createElement(Document, {}, createElement(Page, {
+      size: "A4", orientation: "landscape", style: { padding: 24, paddingBottom: 38 },
+    }, createElement(PdfFanPlot, { geometry }), createElement(Text, {
+      fixed: true, style: { position: "absolute", bottom: 12, fontSize: 7 },
+    }, "Synthetic report footer")));
+    const pages = await renderedPages(document);
+    const endingLines = pages.flatMap(page => pageLines(page)
+      .filter(line => line.text.startsWith("LEGEND-END-"))
+      .map(line => ({ ...line, pageHeight: page.box!.height })));
+    expect(endingLines.map(line => line.text)).toEqual(Array.from({ length: 5 }, (_, index) => `LEGEND-END-${index}`));
+    for (const line of endingLines) expect(line.bottom).toBeLessThanOrEqual(line.pageHeight - 38 + 0.1);
+  }, 30_000);
+
+  it("repeats Top 10 column meanings and keeps multiline identities above every footer", async () => {
+    const readings = Array.from({ length: 10 }, (_, index) => reading({
+      readingId: `multiline-${index}`,
+      cml: index === 0 ? `POINT-0\n${"\n".repeat(86)}TAIL-0` : `POINT-${index}\n${"L\n".repeat(35)}TAIL-${index}`,
+    }));
+    expect(readings.every(row => row.cml!.length <= 100)).toBe(true);
+    const pages = await renderedPages(buildPdfDocument(snapshot(readings), null));
+    const topPages = pages.filter(page => {
+      const lines = pageLines(page);
+      return lines.some(line => line.text.startsWith("POINT-") || line.text.startsWith("TAIL-")) &&
+        !lines.some(line => line.text === "Master CML Register");
+    });
+    expect(topPages.length).toBeGreaterThan(1);
+    const topText = topPages.flatMap(pageLines).map(line => line.text).join(" ");
+    for (let index = 0; index < 10; index++) expect(topText).toContain(`TAIL-${index}`);
+    for (const page of topPages) {
+      const lines = pageLines(page);
+      const text = lines.map(line => line.text).join(" ");
+      expect(text).toContain("Top 10 unique CMLs");
+      expect(text).toContain("Hist min/latest");
+      expect(text).toContain("FlawCheck NDT Examination Report");
+      const headerBottom = Math.max(...lines.filter(line => line.text === "Disposition").map(line => line.bottom));
+      for (const line of lines.filter(line => line.text.startsWith("POINT-") || line.text.startsWith("TAIL-"))) {
+        expect(line.top).toBeGreaterThanOrEqual(headerBottom);
+        expect(line.bottom).toBeLessThanOrEqual(page.box!.height - 38 + 0.1);
+      }
+    }
+    const registerPages = pages.filter(page => pageLines(page).some(line => line.text === "Master CML Register"));
+    const registerText = registerPages.flatMap(pageLines).map(line => line.text).join(" ");
+    for (let index = 0; index < 10; index++) expect(registerText).toContain(`TAIL-${index}`);
+    for (const page of registerPages) {
+      const lines = pageLines(page);
+      const headerBottom = Math.max(...lines.filter(line => line.text === "Disp").map(line => line.bottom));
+      for (const line of lines.filter(line => line.text.startsWith("POINT-") || line.text.startsWith("TAIL-"))) {
+        expect(line.top).toBeGreaterThanOrEqual(headerBottom);
+        expect(line.bottom).toBeLessThanOrEqual(page.box!.height - 38 + 0.1);
+      }
+    }
+  }, 30_000);
+
+  it("preserves the final signature line when entered sign-off spans physical pages", async () => {
+    const candidate = snapshot(multiPointReadings());
+    const signature = "S\n".repeat(90) + "SIGNATURE-END";
+    candidate.signOff = {
+      name: "Synthetic Test Reviewer", certification: "TEST ONLY", date: "2026-12-08", signature,
+    };
+    expect(signature.length).toBeLessThanOrEqual(200);
+    const pages = await renderedPages(buildPdfDocument(candidate, null));
+    const signatureLines = pages.flatMap(page => pageLines(page)
+      .filter(line => line.text === "S" || line.text === "SIGNATURE-END")
+      .map(line => ({ ...line, pageHeight: page.box!.height })));
+    expect(signatureLines).toHaveLength(91);
+    expect(signatureLines.some(line => line.text === "SIGNATURE-END")).toBe(true);
+    for (const line of signatureLines) {
+      expect(line.top).toBeGreaterThanOrEqual(24);
+      expect(line.bottom).toBeLessThanOrEqual(line.pageHeight - 38 + 0.1);
+    }
+    expect(pages.flatMap(pageLines).map(line => line.text).join(" ")).toContain("Report limits");
+  }, 30_000);
+
+  it("retains colliding CML tails as distinct full fan identities and labels chart units", () => {
+    const identities = ["Synthetic tank north / A1", "Synthetic tank south / A1"];
+    const geometry = calcFanPlotGeometry(identities.map(cmlId => ({
+      cmlId,
+      points: [{ date: "2020-01-01", thicknessMm: 10 }, { date: "2024-01-01", thicknessMm: 9 }],
+      tRequiredMm: 6.35,
+      governingRateMmYr: 0.25,
+    })), 700, 185, 0.1);
+    const text = collectText(PdfFanPlot({ geometry })).join(" ");
+    for (const identity of identities) expect(text).toContain(identity);
+    expect(text).toContain("Thickness (mm)");
+    expect(text).toContain("inspection / projection year");
+  });
+
+  it("renders all 480 matrix locations inside its frame at a useful cell size without changing input", () => {
+    const readings = Array.from({ length: 480 }, (_, index) => reading({ readingId: `r-${index}`, cml: `TEST-${index}` }));
+    const items = toHeatmapItems(readings);
+    const original = structuredClone(items);
+    const matrix = PdfHeatmap({ cmls: items, width: 360, height: 150 });
+    const cells = nodes(matrix).filter(node => typeof node.props?.width === "number" && node.props?.opacity === 0.3);
+    expect(cells).toHaveLength(480);
+    for (const cell of cells) {
+      const { x, y, width, height } = cell.props as { x: number; y: number; width: number; height: number };
+      expect(width).toBeGreaterThanOrEqual(8);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(x + width).toBeLessThanOrEqual(360.01);
+      expect(y + height).toBeLessThanOrEqual(150.01);
+    }
+    expect(items).toEqual(original);
+    expect(collectText(matrix).join(" ")).toContain("480 locations");
+    expect(collectText(matrix).join(" ")).toContain("Register-order");
+  });
+
+  it("fits the Top 10 header and rows into the same complete printable width", () => {
+    const doc = buildPdfDocument(snapshot(multiPointReadings()), null);
+    const header = nodes(doc).find(node => collectText(node.props?.children).join(" ") === "Rank CML Hist min/latest Req P/S/G Valid ST/LT Gov/raw RL Flags Disposition");
+    expect(header).toBeDefined();
+    const widths = (header!.props!.children as PdfNode[]).map(cell => {
+      const style = cell.props!.style as Array<{ width?: string }>;
+      return Number.parseFloat(style.find(part => part.width)?.width ?? "0");
+    });
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBe(100);
+    expect(widths).toHaveLength(9);
+  });
+
+  it("keeps long source/point identities and every grouped register record", () => {
+    const identities = Array.from({ length: 65 }, (_, index) => `Synthetic location ${index} / ${"long-identifier-".repeat(8)}${index}`);
+    const candidate = snapshot(identities.map((cml, index) => reading({ readingId: `long-${index}`, cml })));
+    candidate.sourceName = `synthetic-${"long-source-".repeat(12)}.csv`;
+    const doc = buildPdfDocument(candidate, null);
+    const register = (doc.props.children as PdfNode[]).find(page => collectText(page).includes("Master CML Register"));
+    const text = collectText(register).join(" ");
+    for (const identity of identities) expect(text).toContain(identity);
+    expect(collectText(doc).join(" ")).toContain(candidate.sourceName);
+  });
+});
 
 /**
  * Two readings per CML so at least one limiting series carries a positive

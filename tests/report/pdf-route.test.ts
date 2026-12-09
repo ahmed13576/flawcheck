@@ -329,7 +329,6 @@ function collectText(node: unknown, out: string[]): void {
 function pageTexts(docElement: unknown): string[] {
   const children = (docElement as { props?: { children?: unknown } }).props?.children;
   const pages = Array.isArray(children) ? children : [children];
-  expect(pages).toHaveLength(3); // three <Page> elements: triage, register, trend/audit/sign-off
   return pages.map((page) => {
     const out: string[] = [];
     collectText((page as { props?: { children?: unknown } }).props?.children, out);
@@ -337,7 +336,7 @@ function pageTexts(docElement: unknown): string[] {
   });
 }
 
-describe("3-page PDF document — triage page 1, register page 2, trend/audit/sign-off page 3", () => {
+describe("PDF report flows — triage, Top 10, register, trend/audit/sign-off", () => {
   it("renders through renderToBuffer as real %PDF bytes > 1024 (route render path intact)", async () => {
     const { snapshot, audit } = body();
     const buf = await renderToBuffer(
@@ -351,7 +350,7 @@ describe("3-page PDF document — triage page 1, register page 2, trend/audit/si
     expect(asBuffer.length).toBeGreaterThan(1024);
   }, 30_000);
 
-  it("page 1 carries the exception-first dashboard and the Master Register starts on page 2", () => {
+  it("keeps the exception-first dashboard, Top 10 and Master Register in distinct flows", () => {
     const { snapshot, audit } = body();
     const doc = buildPdfDocument(
       snapshot as unknown as Parameters<typeof buildPdfDocument>[0],
@@ -359,16 +358,18 @@ describe("3-page PDF document — triage page 1, register page 2, trend/audit/si
     );
     const texts = pageTexts(doc);
     const page1 = String(texts[0]);
-    const page2 = String(texts[1]);
+    const top10 = texts.find(text => text.includes("Top 10 unique CMLs"));
+    const register = texts.find(text => text.includes("Master CML Register"));
     expect(page1).toContain("Population reconciliation");
     expect(page1).toContain("Priority 1 deterministic surface indication");
-    expect(page1).toContain("Top 10 unique CMLs");
+    expect(top10).toContain("Top 10 unique CMLs");
+    expect(page1).not.toContain("Top 10 unique CMLs");
     expect(page1).not.toContain("Clause-cited conclusions");
-    expect(page2).toContain("Master CML Register");
-    expect(page2).toContain("inspection points");
-    expect(page2).not.toContain("WBT-S6");
+    expect(register).toContain("Master CML Register");
+    expect(register).toContain("inspection points");
+    expect(register).not.toContain("WBT-S6");
   });
-  it("the page-number footer render node exists on BOTH pages", () => {
+  it("the page-number footer render node exists in every report flow", () => {
     const { snapshot, audit } = body();
     const doc = buildPdfDocument(
         snapshot as unknown as ReportSnapshot,
@@ -472,7 +473,7 @@ describe("CR-02 / CR-05 / WR-01 / WR-08 regression tests", () => {
     expect(page1).toContain("ACCEPT only above 19.95 mm with no active anomaly");
   }, 60_000);
 
-  it("Phase 9: page 3 carries the clause reference with metadata-derived numbers, sign-off unchanged", async () => {
+  it("the closing flow carries the clause reference with metadata-derived numbers and entered sign-off", async () => {
     const { createDemoSession } = await import("@/lib/demo/demo-scenario");
     const { groupByCml } = await import("@/lib/ingest/group");
     const { evaluate } = await import("@/lib/calc/evaluate");
@@ -491,7 +492,7 @@ describe("CR-02 / CR-05 / WR-01 / WR-08 regression tests", () => {
       date: "2026-10-25",
       signature: "NDT Review",
     });
-    const [, , page3] = pageTexts(buildPdfDocument(signed, null));
+    const page3 = pageTexts(buildPdfDocument(signed, null)).find(text => text.includes("Inspector sign-off"))!;
     // The fan section header replaces the single-series projection header.
     expect(page3).toContain("Degradation fan — limiting CMLs on one scale");
     // The clause/threshold reference block: every rule once, citations
@@ -507,7 +508,7 @@ describe("CR-02 / CR-05 / WR-01 / WR-08 regression tests", () => {
     expect(page3).toContain("0.25 yr");
     expect(page3).toContain("0.1 mm gauge deadband");
     expect(page3).toContain("RL = (t_actual - t_required) / CR_governing");
-    // The four-field sign-off is untouched and still on page 3.
+    // All four entered sign-off fields remain in the closing flow.
     expect(page3).toContain("Inspector sign-off");
     expect(page3).toContain("Name");
     expect(page3).toContain("Certification");
@@ -523,10 +524,10 @@ describe("CR-02 / CR-05 / WR-01 / WR-08 regression tests", () => {
 
   it("WR-08: report limits avoid final engineering approval claims", () => {
     const { snapshot, audit } = body();
-    const [, , closingPage] = pageTexts(buildPdfDocument(
+    const closingPage = pageTexts(buildPdfDocument(
       snapshot as unknown as ReportSnapshot,
       audit as unknown as Parameters<typeof buildPdfDocument>[1],
-    ));
+    )).find(text => text.includes("Inspector sign-off"));
     expect(closingPage).toContain("not professional engineering certification");
     expect(closingPage).toContain("final continued-service authorization");
   });

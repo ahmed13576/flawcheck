@@ -5,7 +5,7 @@
  * space-efficient matrix form sized for PDF Page 1 (executive dashboard):
  * each CML is one color-coded cell of the uniform grid plus a one-line
  * count legend. Large registers (> 100 locations) stay graceful: cells
- * scale down with the grid span; the caller may pass the governing slice.
+ * use a frame-aware register-order grid; every supplied CML is rendered.
  * SERVER module — no "use client".
  */
 import React from "react";
@@ -14,8 +14,8 @@ import { calcCmlHeatmapGeometry, type CmlHeatmapItem } from "@/lib/analytics/geo
 
 const styles = StyleSheet.create({
   container: { marginVertical: 6 },
-  header: { fontSize: 9, fontFamily: "Helvetica-Bold", color: "#0f172a", marginBottom: 3 },
-  legend: { fontSize: 7, fontFamily: "Courier", color: "#555555", marginTop: 2 },
+  header: { fontSize: 10, fontFamily: "Helvetica-Bold", color: "#0f172a", marginBottom: 3 },
+  legend: { fontSize: 8, fontFamily: "Helvetica", color: "#333333", marginTop: 2 },
 });
 
 export interface PdfHeatmapProps {
@@ -29,9 +29,12 @@ export function PdfHeatmap({
   cmls,
   width = 300,
   height = 150,
-  title = "Spatial CML Severity Matrix",
+  title = "Register-order CML severity matrix",
 }: PdfHeatmapProps) {
-  const geo = calcCmlHeatmapGeometry(cmls, width, height);
+  // Coordinates here describe reading order, never surveyed physical positions.
+  const columns = Math.max(1, Math.min(cmls.length, Math.ceil(Math.sqrt(cmls.length * width / height))));
+  const displayItems = cmls.map((item, index) => ({ ...item, x: index % columns + 1, y: Math.floor(index / columns) + 1 }));
+  const geo = calcCmlHeatmapGeometry(displayItems, width, height);
   const counts = {
     accept: cmls.filter((c) => c.verdict === "accept").length,
     re_check: cmls.filter((c) => c.verdict === "re_check").length,
@@ -39,7 +42,7 @@ export function PdfHeatmap({
   };
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} wrap={false}>
       <Text style={styles.header}>{title}</Text>
       <Svg
         width={width}

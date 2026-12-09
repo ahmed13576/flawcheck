@@ -1,0 +1,116 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { inflateSync } from "node:zlib";
+import type { Page, TestInfo } from "@playwright/test";
+import { test, expect, button, field, upload, metadata, evaluate, sample, sign, header } from "./fixtures";
+
+// This renderer uses standard fonts and hex text in Flate streams. Check the
+// actual artifact, including continuation pages, rather than its React tree.
+function pdfText(bytes: Buffer): string {
+  const streams = [...bytes.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+    .flatMap(match => { try { return [inflateSync(Buffer.from(match[1], "latin1")).toString("latin1")]; } catch { return []; } });
+  return streams.flatMap(stream => [...stream.matchAll(/<([0-9a-f]+)>/gi)]
+    .map(match => Buffer.from(match[1], "hex").toString("latin1"))).join("");
+}
+const compact = (text: string) => text.replace(/[^a-z0-9]/gi, "").toLowerCase();
+
+async function download(page: Page, info: TestInfo, label: string, name: string) {
+  const pending = page.waitForEvent("download");
+  await button(page, label).click();
+  const result = await pending;
+  const path = info.outputPath(name);
+  await result.saveAs(path);
+  await info.attach(name, { path, contentType: name.endsWith("pdf") ? "application/pdf" : "text/csv" });
+  return readFile(path);
+}
+
+async function artifacts(page: Page, info: TestInfo, count: number) {
+  const csv = await download(page, info, "Download CSV", "canonical.csv");
+  const pendingPayload = page.waitForRequest(request => request.url().endsWith("/api/report/pdf") && request.method() === "POST");
+  const pdf = await download(page, info, "Download PDF", "report.pdf");
+  const request = await pendingPayload;
+  await writeFile(info.outputPath("report-input.json"), JSON.stringify(request.postDataJSON(), null, 2));
+  const rows = csv.toString("utf8").trim().split("\n").slice(1);
+  expect(rows).toHaveLength(count);
+  const text = compact(pdfText(pdf));
+  for (const row of rows) expect(text, `PDF covers CML ${row.split(",")[0]}`).toContain(compact(row.split(",")[0]));
+  expect(text).toContain(compact("Report limits"));
+  expect(text).toContain(compact("identity or credentials"));
+  expect(text).toContain(compact("Clause and threshold reference"));
+  const digest = createHash("sha256").update(csv).digest("hex");
+  expect(text).toContain(digest);
+  await info.attach("coverage-and-digest", { body: Buffer.from(JSON.stringify({ cmlCount: count, digest, pdfBytes: pdf.length }, null, 2)), contentType: "application/json" });
+  return { text, csv, digest };
+}
+
+async function printArtifact(page: Page, info: TestInfo, name: string) {
+  await page.emulateMedia({ media: "print" });
+  const report = page.getByRole("article", { name: "Printable inspection report", exact: true });
+  await expect(report).toHaveCSS("page", "folio-report");
+  await expect(report.locator("thead").first()).toHaveCSS("display", "table-header-group");
+  await expect(report.locator("table").first()).toHaveCSS("min-width", "0px");
+  const path = info.outputPath(name);
+  await page.pdf({ path, preferCSSPageSize: true, printBackground: true });
+  await info.attach(name, { path, contentType: "application/pdf" });
+  await page.emulateMedia({ media: "screen" });
+}
+
+test("ordinary long-label report preserves unknown history, quality flags and entered sign-off", async ({ page }, info) => {
+  // Stay within the supported 100-character point identity contract.
+  const longName = "Synthetic long component " + "segment ".repeat(8);
+  const csv = header + [
+    `L-2020,${longName},A1,12,2020-01-01`,
+    `L-2024,${longName},A1,10,2024-01-01`,
+    "U-2024,Synthetic unknown history,B1,10,2024-01-01",
+    "Q-2020,Synthetic quality warning,C1,10,2020-01-01",
+    "Q-2024,Synthetic quality warning,C1,11,2024-01-01",
+  ].join("\n") + "\n";
+  await page.goto("/");
+  await upload(page, csv, "synthetic-long-source-" + "detail-".repeat(18) + ".csv");
+  await metadata(page);
+  await evaluate(page);
+  await button(page, /^04\s*Report$/).click();
+  await expect(button(page, "Download PDF")).toBeDisabled();
+  await printArtifact(page, info, "draft-print.pdf");
+  await sign(page);
+  const name = "Synthetic reviewer " + "long name ".repeat(16);
+  const certification = "TEST ONLY " + "qualification ".repeat(12);
+  const signature = "Synthetic signature " + "entered text ".repeat(12);
+  await field(page, "Name required").fill(name);
+  await field(page, "Certification required").fill(certification);
+  await field(page, "Signature required").fill(signature);
+  const { text, csv: canonical } = await artifacts(page, info, 3);
+  for (const value of [name, certification, signature, longName, "No validated rate", "NOHIST", "INC"])
+    expect(text).toContain(compact(value));
+  expect(canonical.toString()).toContain("measurement_inconsistency");
+  await printArtifact(page, info, "entered-signoff-print.pdf");
+  await info.attach("long-label-report", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+});
+
+test("subset report retains canonical digest and every CML with readable continuation pages", async ({ page }, info) => {
+  await sample(page);
+  await button(page, /^04\s*Report$/).click();
+  await sign(page);
+  const { digest, text } = await artifacts(page, info, 40);
+  expect(digest).toBe("fd783345837ca88affaef25674d2cc541c4ee9bfe6e203d6c921edb8aa86f47e");
+  expect(text).toContain(compact("420 readings across 40 inspection points"));
+  await button(page, "Next").click();
+  await expect(page.getByText("Showing 51–100 of 420", { exact: true })).toBeVisible();
+  await printArtifact(page, info, "selected-measurement-page-print.pdf");
+  await expect(page.getByText(/The browser prints this page of measurements/)).toBeVisible();
+});
+
+test("full benchmark PDF retains all 480 CMLs, canonical bytes and its warning", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await button(page, "Load full register (scale demo)").click();
+  await evaluate(page);
+  const canonical = await download(page, info, "Download Canonical CSV", "results.csv");
+  await button(page, /^04\s*Report$/).click();
+  await sign(page);
+  const { csv, text } = await artifacts(page, info, 480);
+  expect(csv.equals(canonical)).toBe(true);
+  expect(text).toContain(compact("4912 readings across 480 inspection points"));
+  expect(text).toContain(compact("nine groups"));
+  expect(text).toContain(compact("Register-order CML severity matrix"));
+});

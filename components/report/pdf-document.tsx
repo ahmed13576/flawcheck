@@ -1,11 +1,12 @@
 /** Server-side PDF renderer for the deterministic FlawCheck report.
  *
- * Layout (Phase 7 merge): three landscape A4 pages.
+ * Four logical landscape A4 sections; tables may continue onto more sheets.
  *   Page 1 — executive triage: component context, population reconciliation,
- *            Priority-1 surface indications, Top-10 unique CMLs, spatial
- *            severity heatmap, verdict glossary, report limits.
- *   Page 2 — Master CML Register: exactly one row per CML (40 rows), wrap=false.
- *   Page 3 — degradation fan for the limiting CMLs on shared axes (Phase 9),
+ *            Priority-1 surface indications,
+ *            register-order severity matrix, verdict glossary, report limits.
+ *   Page 2 — Top-10 unique CMLs with repeated continuation headers.
+ *   Page 3 — Master CML Register with repeated continuation headers.
+ *   Page 4 — degradation fan for the limiting CMLs on shared axes (Phase 9),
  *            clause/threshold reference block, PT/MT indication triage,
  *            audit appendix, and the four-field inspector sign-off.
  *
@@ -48,25 +49,25 @@ import { toMm } from "@/lib/calc/units";
 import { roundTo } from "@/lib/calc/round";
 
 const styles = StyleSheet.create({
-  page: { fontFamily: "Helvetica", fontSize: 7, color: "#111111", padding: 16, paddingBottom: 22 },
-  title: { fontSize: 14, fontWeight: 700 },
-  subtitle: { fontSize: 7.5, color: "#333333", marginTop: 2 },
-  section: { fontSize: 8.6, fontWeight: 700, marginTop: 4, marginBottom: 1.5 },
-  small: { fontSize: 6, lineHeight: 1.1 },
-  metaRowSmall: { fontSize: 5.8, color: "#444444", marginTop: 1.5 },
-  mono: { fontFamily: "Courier", fontSize: 5.4 },
-  monoSmall: { fontFamily: "Courier", fontSize: 5.4, color: "#444444" },
+  page: { fontFamily: "Helvetica", fontSize: 8, color: "#111111", padding: 24, paddingBottom: 38 },
+  title: { fontSize: 16, fontWeight: 700 },
+  subtitle: { fontSize: 8, color: "#333333", marginTop: 2 },
+  section: { fontSize: 10, fontWeight: 700, marginTop: 8, marginBottom: 4 },
+  small: { fontSize: 8, lineHeight: 1.25 },
+  metaRowSmall: { fontSize: 8, color: "#333333", marginTop: 3 },
+  mono: { fontFamily: "Courier", fontSize: 7 },
+  monoSmall: { fontFamily: "Courier", fontSize: 7, color: "#444444" },
   card: { borderWidth: 0.6, borderColor: "#b8c4d6", padding: 4, marginTop: 3, backgroundColor: "#f6f8fb" },
   alert: { borderWidth: 0.8, borderColor: "#991b1b", padding: 4, marginTop: 3, backgroundColor: "#fff1f2" },
   grid: { flexDirection: "row", flexWrap: "wrap", marginTop: 2 },
   gridCell: { width: "33.33%", paddingRight: 4, marginBottom: 1.5 },
-  gridLabel: { fontSize: 5.6, color: "#666666" },
-  gridValue: { fontSize: 6.6 },
-  row: { flexDirection: "row", borderBottomWidth: 0.35, borderBottomColor: "#d1d5db", minHeight: 8.4, alignItems: "stretch" },
-  headRow: { flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: "#111111", backgroundColor: "#e8eef8", minHeight: 10, alignItems: "center" },
-  c: { paddingHorizontal: 1.6, paddingVertical: 0.8, fontSize: 5.3, lineHeight: 1.02 },
-  h: { paddingHorizontal: 1.6, paddingVertical: 1.1, fontSize: 5.3, fontWeight: 700, lineHeight: 1.02 },
-  footer: { position: "absolute", bottom: 7, left: 16, right: 16, textAlign: "center", fontSize: 5.6, color: "#555555" },
+  gridLabel: { fontSize: 8, color: "#444444" },
+  gridValue: { fontSize: 9, lineHeight: 1.25 },
+  row: { flexDirection: "row", borderBottomWidth: 0.35, borderBottomColor: "#d1d5db", minHeight: 13, alignItems: "stretch" },
+  headRow: { flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: "#111111", backgroundColor: "#e8eef8", minHeight: 20, alignItems: "center" },
+  c: { paddingHorizontal: 3, paddingVertical: 3, fontSize: 7, lineHeight: 1.2 },
+  h: { paddingHorizontal: 3, paddingVertical: 4, fontSize: 7, fontWeight: 700, lineHeight: 1.02 },
+  footer: { position: "absolute", bottom: 12, left: 24, right: 24, textAlign: "center", fontSize: 7, color: "#555555" },
 });
 
 function dateOnly(iso: string): string { return iso.slice(0, 10); }
@@ -85,7 +86,7 @@ function flags(flagList: readonly string[]): string {
     measurement_inconsistency: "INC",
     outlier: "OUT",
   };
-  return flagList.map((flag) => compact[flag] ?? formatFlagLabel(flag)).join("|");
+  return flagList.map((flag) => compact[flag] ?? formatFlagLabel(flag)).join(" | ");
 }
 function rlText(v: number | null): string {
   return v === null ? "N/A — No validated rate" : v <= 0 ? "0.0 — Immediate action" : v.toFixed(1);
@@ -127,9 +128,14 @@ function cmlCounts(rows: CmlSummaryRow[]) {
   };
 }
 
-function tableRow(cells: Array<string | number>, widths: number[], header = false, key?: string | number) {
+const TOP10_WIDTHS = [4, 15, 12, 12, 12, 11, 13, 14, 7];
+
+function tableRow(cells: Array<string | number>, widths: number[], header = false, key?: string | number, allowSplit = false) {
+  // A valid identity can contain enough explicit newlines to exceed a sheet.
+  // Keep ordinary rows together, but preserve multiline values by continuing.
+  const splitMultiline = !header && cells.some(cell => /[\r\n]/.test(String(cell)));
   return (
-    <View key={key} wrap={false} style={header ? styles.headRow : styles.row}>
+    <View key={key} wrap={allowSplit || splitMultiline} style={header ? styles.headRow : styles.row}>
       {cells.map((cell, i) => (
         <Text key={i} style={[header ? styles.h : styles.c, { width: `${widths[i]}%` }]}>{String(cell)}</Text>
       ))}
@@ -240,10 +246,8 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
       ? calcFanPlotGeometry(fanSeries, 700, 185, gauge)
       : null;
 
-  // Widths sum to 100%. RL needs 11%: at 7% both "N/A — No Measurable Loss" and
-  // "0.0 — Immediate action" wrapped mid-word ("Immediate ac-tion"), which is the
-  // same split-token class the technical audit condemned.
-  const widths = [6, 4, 6, 6, 6, 9, 9, 9, 6, 7, 11, 15, 6];
+  // Both tables fill the printable width; identifier and flag columns may wrap.
+  const widths = [13, 3, 5, 5, 5, 10, 10, 9, 5, 6, 10, 13, 6];
   const masterHeader = ["CML", "n", "Base", "Prev", "Latest", "Hist min", "P/S/G req", "ST/LT", "Gov", "Raw max", "RL", "Flags", "Disp"];
 
   const footer = (
@@ -267,7 +271,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
       <Page size="A4" orientation="landscape" style={styles.page}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <Text style={styles.title}>FlawCheck NDT Examination Report</Text>
-          <Text style={styles.small}>{chipText}</Text>
+          <Text style={[styles.small, { maxWidth: "40%", textAlign: "right" }]}>{chipText}</Text>
         </View>
         <Text style={styles.subtitle}>
           Generated {dateOnly(new Date().toISOString())} · Evaluation date {dateOnly(snapshot.evaluatedAt)} · Source {snapshot.sourceName}
@@ -282,7 +286,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
         </View>
 
         {/* 1) Component context */}
-        <Text style={styles.section}>Component context</Text>
+        <Text style={styles.section} minPresenceAhead={28}>Component context</Text>
         <View style={styles.grid}>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>OD</Text>
@@ -313,7 +317,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
 
         {/* 2) Population reconciliation */}
         <View style={styles.card}>
-          <Text style={styles.section}>Population reconciliation</Text>
+          <Text style={styles.section} minPresenceAhead={28}>Population reconciliation</Text>
           <Text style={styles.small}>
             Reading-level verdicts: {snapshot.summary.accept} ACCEPT · {snapshot.summary.reCheck} RE-CHECK · {snapshot.summary.fail} FAIL · total {snapshot.summary.total} readings.
           </Text>
@@ -327,7 +331,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
 
         {/* 3) Priority-1 surface indications */}
         <View style={styles.alert}>
-          <Text style={styles.section}>Priority 1 deterministic surface indication</Text>
+          <Text style={styles.section} minPresenceAhead={28}>Priority 1 deterministic surface indication</Text>
           {ptmtRejects.length ? (
             ptmtRejects.map((i) => (
               <Text key={i.id} style={styles.small}>
@@ -339,43 +343,20 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           )}
         </View>
 
-        {/* 4) Top-10 unique CMLs */}
-        <Text style={styles.section}>Top 10 unique CMLs (historical minimum first)</Text>
-        {tableRow(["Rank", "CML", "Hist min/latest", "Req P/S/G", "Valid ST/LT", "Gov/raw", "RL", "Flags", "Disposition"], [6, 14, 15, 13, 14, 13, 12, 15, 8], true)}
-        {top10.map((r, i) =>
-          tableRow(
-            [
-              i + 1,
-              r.cmlId,
-              `${n(r.historicalMinimumMm)}/${n(r.latestMm)}`,
-              `${n(r.tPressureMm)}/${n(r.tStructuralMm)}/${n(r.tRequiredMm)}`,
-              `${n(r.validatedShortTermRateMmYr, 3)}/${n(r.validatedLongTermRateMmYr, 3)}`,
-              `${n(governingRateForDisplay(r.governingRateMmYr), 3)}/${n(rawMaxRates.get(r.cmlId) ?? null, 3)}`,
-              rlText(r.remainingLifeYears),
-              flags(r.flags),
-              verdictLabel(r.disposition),
-            ],
-            [6, 14, 15, 13, 14, 13, 12, 15, 8],
-            false,
-            r.cmlId,
-          ),
-        )}
-
-        {/* 5) Spatial severity heatmap */}
+        {/* 5) Register-order severity matrix */}
         {heatmapItems.length > 0 && (
-          <View style={{ marginTop: 4 }}>
-            <Text style={styles.section}>Spatial severity heatmap</Text>
-            {/* Width sized to the 10x4 grid so the SVG has no dead space:
-                cellSize = min(width/10, height/4), so 210x84 gives 21pt cells. */}
-            <PdfHeatmap cmls={heatmapItems} width={210} height={84} />
+          <View style={{ marginTop: 4 }} wrap={false}>
+            <Text style={styles.section} minPresenceAhead={28}>CML severity matrix</Text>
+            {/* The matrix chooses display columns for its population and frame. */}
+            <PdfHeatmap cmls={heatmapItems} width={360} height={heatmapItems.length > 100 ? 150 : 90} />
             <Text style={styles.monoSmall}>
-              One cell per CML, coloured by historical-minimum disposition. Vector art, no rasterization.
+              One cell per CML in register order, coloured by historical-minimum disposition; not a physical location map.
             </Text>
           </View>
         )}
 
         {/* 6) Verdict glossary */}
-        <Text style={styles.section}>Verdict glossary</Text>
+        <Text style={styles.section} minPresenceAhead={28}>Verdict glossary</Text>
         {VERDICT_GLOSSARY_ORDER.map((verdict) => {
           const entry = VERDICT_GLOSSARY[verdict];
           return (
@@ -389,13 +370,38 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
         {footer}
       </Page>
 
-      {/* ---------------- Page 2 — Master CML Register ---------------- */}
+      {/* Dedicated table flow repeats column meanings on every continuation. */}
+      <Page size="A4" orientation="landscape" style={styles.page}>
+        <View fixed>
+          <Text style={styles.title}>Top 10 unique CMLs (historical minimum first)</Text>
+          <Text style={styles.small}>Thickness: mm; rates: mm/yr; RL: yr. P/S/G: pressure / structural / governing requirement; ST/LT: validated short / long term.</Text>
+          {tableRow(["Rank", "CML", "Hist min/latest", "Req P/S/G", "Valid ST/LT", "Gov/raw", "RL", "Flags", "Disposition"], TOP10_WIDTHS, true)}
+        </View>
+        {top10.map((r, i) => tableRow(
+          [
+            i + 1,
+            r.cmlId,
+            `${n(r.historicalMinimumMm)}/${n(r.latestMm)}`,
+            `${n(r.tPressureMm)}/${n(r.tStructuralMm)}/${n(r.tRequiredMm)}`,
+            `${n(r.validatedShortTermRateMmYr, 3)}/${n(r.validatedLongTermRateMmYr, 3)}`,
+            `${n(governingRateForDisplay(r.governingRateMmYr), 3)}/${n(rawMaxRates.get(r.cmlId) ?? null, 3)}`,
+            rlText(r.remainingLifeYears),
+            flags(r.flags),
+            verdictLabel(r.disposition),
+          ], TOP10_WIDTHS, false, r.cmlId, true,
+        ))}
+        {footer}
+      </Page>
+
+      {/* ---------------- Master CML Register ---------------- */}
       <Page size="A4" orientation="landscape" style={styles.page}>
         <View fixed>
           <Text style={styles.title}>Master CML Register</Text>
           <Text style={styles.subtitle}>
             {snapshot.summary.total} readings across {cmlRows.length} inspection points. Historical minimum governs disposition.
           </Text>
+          <Text style={styles.small}>Thickness: mm; rates: mm/yr; remaining life (RL): yr. P/S/G: pressure / structural / governing requirement; ST/LT: short / long term.</Text>
+          <Text style={styles.monoSmall}>Flags: IMM immediate inspection; NOHIST insufficient history; SHORT insufficient interval; DEAD gauge deadband; LTFB long-term fallback; INC measurement inconsistency; OUT outlier.</Text>
           {tableRow(masterHeader, widths, true)}
         </View>
         {cmlRows.map((r) =>
@@ -427,7 +433,8 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
       <Page size="A4" orientation="landscape" style={styles.page}>
         <Text style={styles.title}>Degradation trend, indication triage, audit and sign-off</Text>
 
-        <Text style={styles.section}>Degradation fan — limiting CMLs on one scale</Text>
+        <View>
+        <Text style={styles.section} minPresenceAhead={fanGeometry ? 240 : 28}>Degradation fan — limiting CMLs on one scale</Text>
         {fanGeometry ? (
           <PdfFanPlot
             geometry={fanGeometry}
@@ -439,18 +446,20 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           </Text>
         )}
 
+        </View>
+
         {/* Clause/threshold reference — each governing rule stated ONCE with
             its citation composed from citations.json (cite-don't-quote) and
             its numeric boundaries derived from this evaluation's metadata and
             the criteria accessors — never demo literals. */}
-        <Text style={styles.section}>Clause and threshold reference</Text>
+        <Text style={styles.section} minPresenceAhead={28}>Clause and threshold reference</Text>
         {buildClauseReferenceLines(requiredMm, gauge).map((line) => (
           <Text key={line.rule} style={styles.small}>
             {`${line.rule}: ${line.text} (${line.citation})`}
           </Text>
         ))}
 
-        <Text style={styles.section}>PT/MT indication triage</Text>
+        <Text style={styles.section} minPresenceAhead={28}>PT/MT indication triage</Text>
         {snapshot.indications.length === 0 ? (
           <Text style={styles.small}>No PT/MT indications recorded for this evaluation.</Text>
         ) : (
@@ -474,7 +483,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           </View>
         )}
 
-        <Text style={styles.section}>Audit appendix</Text>
+        <Text style={styles.section} minPresenceAhead={28}>Audit appendix</Text>
         <Text style={styles.monoSmall}>input hash: {audit?.inputHash ?? "—"}</Text>
         {audit?.steps ? (
           audit.steps.map((step) => (
@@ -486,9 +495,13 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           <Text style={styles.monoSmall}>audit: — (no telemetry recorded)</Text>
         )}
 
-        {/* Inspector sign-off — the same four fields master has always rendered. */}
-        <Text style={styles.section}>Inspector sign-off</Text>
-        <Text style={styles.small}>{ENTERED_SIGN_OFF_COPY}</Text>
+        {/* Character limits still permit many newlines. Keep the introduction
+            together while letting the entered values continue across sheets. */}
+        <View>
+        <View wrap={false} minPresenceAhead={40}>
+          <Text style={styles.section}>Inspector sign-off</Text>
+          <Text style={styles.small}>{ENTERED_SIGN_OFF_COPY}</Text>
+        </View>
         <View style={styles.grid}>
           <View style={{ width: "25%", paddingRight: 4 }}>
             <Text style={styles.gridLabel}>Name</Text>
@@ -507,8 +520,9 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
             <Text style={styles.gridValue}>{signedOff?.signature ?? ""}</Text>
           </View>
         </View>
+        </View>
         <View wrap={false}>
-          <Text style={styles.section}>Report limits</Text>
+          <Text style={styles.section} minPresenceAhead={28}>Report limits</Text>
           <Text style={styles.small}>
             This is a deterministic NDT examination aid based on supplied measurements and assumptions. It is not professional engineering certification, guaranteed code compliance, inspector replacement, API 570 interval approval, Fitness-for-Service approval, formal PDF/UA conformance, or final continued-service authorization.
           </Text>

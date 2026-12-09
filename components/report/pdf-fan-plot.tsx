@@ -29,24 +29,12 @@ const SvgText = ({ ...props }: SvgTextProps) => <Text {...(props as React.Compon
 const styles = StyleSheet.create({
   container: { marginVertical: 6 },
   header: { fontSize: 9, fontFamily: "Helvetica-Bold", color: "#0f172a", marginBottom: 3 },
-  caption: { fontSize: 7, fontFamily: "Courier", color: "#555555", marginTop: 2 },
+  caption: { fontSize: 8, fontFamily: "Helvetica", color: "#333333", marginTop: 2 },
   legend: { flexDirection: "row", flexWrap: "wrap", marginTop: 3 },
-  legendItem: { flexDirection: "row", alignItems: "center", marginRight: 10 },
+  legendItem: { flexDirection: "row", alignItems: "center", marginRight: 12, marginBottom: 4, maxWidth: "100%" },
   swatch: { width: 9, height: 5, marginRight: 3 },
-  legendText: { fontSize: 6.5, fontFamily: "Courier", color: "#333333" },
+  legendText: { fontSize: 8, fontFamily: "Helvetica", color: "#222222", flexShrink: 1 },
 });
-
-/**
- * Legend label for a CML identity: the trimmed last path segment —
- * "WBT-S6 / D8" renders as "D8" (the same tail derivation
- * buildLatestPerCml uses for the heatmap grid). Keeps the report's ID-count
- * budget intact: the register and Top-10 table already name every CML in
- * full, so the legend prints only the distinguishing short form.
- */
-function legendLabel(cmlId: string): string {
-  const tail = cmlId.split("/").pop()?.trim();
-  return tail && tail.length > 0 ? tail : cmlId;
-}
 
 export interface PdfFanPlotProps {
   geometry: FanPlotGeometry;
@@ -65,7 +53,10 @@ export function PdfFanPlot({
 
   return (
     <View style={styles.container}>
+      {/* The plot has a bounded height; full user-entered identities do not. */}
+      <View wrap={false}>
       <Text style={styles.header}>{title}</Text>
+      <Text style={styles.caption}>Thickness (mm) by inspection / projection year. Solid lines: measured history; dashed lines: projection.</Text>
       <Svg
         width={geometry.width}
         height={geometry.height}
@@ -97,8 +88,8 @@ export function PdfFanPlot({
               x={geometry.padding.left - 4}
               y={tick.y + 2}
               textAnchor="end"
-              fill="#64748b"
-              fontSize={7}
+              fill="#334155"
+              fontSize={8}
               fontFamily="Courier"
             >
               {tick.label}
@@ -133,10 +124,10 @@ export function PdfFanPlot({
               y={band.yBottom - 3}
               textAnchor="end"
               fill="#ef4444"
-              fontSize={6}
+              fontSize={8}
               fontFamily="Helvetica-Bold"
             >
-              {`t_req ${band.tRequiredMm.toFixed(2)}`}
+              {`t_req ${band.tRequiredMm.toFixed(2)} mm`}
             </SvgText>
           </G>
         ))}
@@ -199,22 +190,22 @@ export function PdfFanPlot({
             x={tick.x}
             y={tick.y}
             textAnchor="middle"
-            fill="#64748b"
-            fontSize={7}
+            fill="#334155"
+            fontSize={8}
             fontFamily="Courier"
           >
             {tick.label}
           </SvgText>
         ))}
       </Svg>
+      </View>
       {/* Legend — one swatch per series, rendered OUTSIDE the Svg with the
-          SHORT id form (the register and Top-10 already name every CML in
-          full). */}
+          full identity so matching tails across different components stay distinct. */}
       <View style={styles.legend}>
         {geometry.series.map((s) => (
           <View key={`legend-${s.cmlId}`} style={styles.legendItem}>
             <View style={[styles.swatch, { backgroundColor: s.color }]} />
-            <Text style={styles.legendText}>{legendLabel(s.cmlId)}</Text>
+            <Text style={styles.legendText}>{s.cmlId}</Text>
           </View>
         ))}
       </View>
