@@ -118,5 +118,61 @@ describe("Tavily query cache", () => {
     fetchSpy.mockImplementation(async () => success());
     expect((await lookup("API 570")).cached).toBe(false);
   });
+
+  it("abandons a streaming HTTP error immediately and allows a fresh retry", async () => {
+    let signal!: AbortSignal;
+    const fetchSpy = vi.fn().mockImplementationOnce(async (_url: string, options: RequestInit) => {
+      signal = options.signal!;
+      return new Response(new ReadableStream(), { status: 503 });
+    }).mockResolvedValueOnce(success());
+    vi.stubGlobal("fetch", fetchSpy);
+    expect(await lookup("API 570")).toEqual({ results: null, cached: false });
+    expect(signal.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect((await lookup("API 570")).results).toHaveLength(1);
+  });
+
+  it("retains only usable bounded source records in a shared query", async () => {
+    const usable = { title: "Valid edition", url: "https://example.com/code" };
+    const fetchSpy = vi.fn().mockResolvedValue(Response.json({ results: [
+      { title: { text: "upstream shape change" }, url: usable.url },
+      usable,
+      { title: "Local file", url: "file:///fixture" },
+    ] }));
+    vi.stubGlobal("fetch", fetchSpy);
+    expect(await lookup("API 570")).toEqual({ results: [usable], cached: false });
+    expect(await lookup("api 570")).toEqual({ results: [usable], cached: true });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not cache oversize or empty source fields", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ results: [
+      { title: "t".repeat(513), url: "https://example.com/code" },
+      { title: "Long URL", url: "https://example.com/" + "x".repeat(2048) },
+      { title: "     ", url: "https://example.com/code" },
+    ] })));
+    expect(await lookup("API 570")).toEqual({ results: null, cached: false });
+  });
+
+  it("retries malformed-only responses and reuses a legitimate empty result", async () => {
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(Response.json({ results: [{ title: "missing address" }] }))
+      .mockResolvedValueOnce(Response.json({ results: [] }));
+    vi.stubGlobal("fetch", fetchSpy);
+    expect(await lookup("API 570")).toEqual({ results: null, cached: false });
+    expect(await lookup("API 570")).toEqual({ results: null, cached: false });
+    expect(await lookup("API 570")).toEqual({ results: null, cached: true });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses an oversized streamed response without caching its sources", async () => {
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(Response.json({ results: [{ title: "A", url: "https://example.com/a" }], padding: "x".repeat(256 * 1024) }))
+      .mockResolvedValueOnce(success());
+    vi.stubGlobal("fetch", fetchSpy);
+    expect(await lookup("API 570")).toEqual({ results: null, cached: false });
+    expect((await lookup("API 570")).cached).toBe(false);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
 });
 

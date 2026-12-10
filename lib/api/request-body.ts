@@ -31,7 +31,7 @@ function formatLimit(bytes: number): string {
   return `${bytes} bytes`;
 }
 
-export async function readJsonBody(req: Request, maxBytes: number): Promise<unknown> {
+export async function readJsonBody(req: Pick<Request, "headers" | "body">, maxBytes: number): Promise<unknown> {
   const declared = req.headers.get("content-length");
   if (declared !== null) {
     const length = Number(declared);

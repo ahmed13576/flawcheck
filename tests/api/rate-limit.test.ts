@@ -132,6 +132,15 @@ describe("clientIp", () => {
     expect(clientIp(req({ "x-client-address": "2001:db8::1" }))).toBe("2001:db8::1");
   });
 
+  it("normalizes alternate IPv6 spellings and merges mapped IPv4 with the original IPv4 address", () => {
+    vi.stubEnv("FLAWCHECK_CLIENT_IP_HEADER", "x-client-address");
+    const key = (value: string) => clientIp(req({ "x-client-address": value }));
+    expect(key("2001:0DB8:0000:0000:0000:0000:0000:0001")).toBe(key("2001:db8::1"));
+    expect(key("::ffff:c000:0201")).toBe(key("192.0.2.1"));
+    expect(key("::ffff:192.0.2.1")).toBe(key("192.0.2.1"));
+    expect(key("::ffff:0:c000:201")).toBe("::ffff:0:c000:201");
+  });
+
   it("falls back to unknown when the configured header is missing", () => {
     vi.stubEnv("FLAWCHECK_CLIENT_IP_HEADER", "x-client-address");
     expect(clientIp(req({}))).toBe("unknown");
@@ -139,7 +148,7 @@ describe("clientIp", () => {
 
   it("rejects values that are not an address, including text that could collide with internal keys", () => {
     vi.stubEnv("FLAWCHECK_CLIENT_IP_HEADER", "x-client-address");
-    for (const value of ["overflow", "unknown", "not an ip", "1.2.3.4<script>", "a".repeat(80)]) {
+    for (const value of ["abcd", "::::", "999.1.1.1", "192.0.2.1:443", "fe80::1%1", "overflow", "unknown", "not an ip", "1.2.3.4<script>", "a".repeat(80)]) {
       expect(clientIp(req({ "x-client-address": value }))).toBe("unknown");
     }
   });

@@ -73,12 +73,15 @@ they are not source-code mutation testing.
 
 ## Ownership model and source correspondence
 
+Both correspondence tables describe the Phase 23 application at commit
+`546367f`. Source line numbers refer to that revision.
+
 `EvaluationOwnership.tla` has two evaluation identities, one optional mounted
 owner, extraction states `idle/running/ready`, and an epoch-valued payload in
 place of the full context pack. Starts are bounded to 0–2 per identity. It has
 no fairness or liveness specification.
 
-| Model element | Current implementation correspondence | Assumption / limit |
+| Model element | Phase 23 implementation correspondence | Assumption / limit |
 | --- | --- | --- |
 | `Mount(e)`, `Unmount` | `components/wizard/screen-results.tsx:309` keys `ReasoningProvider` by `evaluatedAt`; provider state initializer in `reasoning-context.tsx:179` captures its session | Correct React keyed-fiber ownership is assumed, not proved; arbitrary simultaneous providers are omitted |
 | `Begin(e)` | `reasoning-context.tsx:227–249`: `firedForRef`, terminal cache reuse, and `extractionRun` reattachment | Represents retained, non-failing sessions only; synchronous guard/update is abstracted as one action |
@@ -98,7 +101,7 @@ failure, navigation behavior, and SSR fallback semantics remain outside scope.
 `NoPublicationWhenOff` is vacuous there. `OwnershipProposedOff` adds a one-way
 `Disable` action: it hides visible output, blocks new starts and publication,
 but allows old work to complete into its own retained cache. That policy is a
-**proposed Phase 24 contract**, absent from the current provider. It models
+**proposed Phase 24 contract**, absent from the Phase 23 provider. It models
 neither physical fetch cancellation, re-enable, narrative store shutdown,
 queue draining, nor server-side feature-flag enforcement.
 
@@ -112,7 +115,7 @@ This bounds the state space; no claim extends beyond that constraint or to
 larger key sets. The safety checks do not assert termination, fairness, FIFO
 eventual service, abort behavior, or absence of starvation.
 
-| Model element | Current implementation correspondence | Assumption / limit |
+| Model element | Phase 23 implementation correspondence | Assumption / limit |
 | --- | --- | --- |
 | `Request(k)` | `use-narrative-stream.ts:177–208`: synchronous loading/streaming guards and `setEntry(...loading)` before enqueue | Models allowed `open`/`retry` calls; `retry` API can accept terminal complete as well as error. UI reachability is not proved |
 | Capacity / waiting | `enqueue` (`:88–95`), `FIFO_CAP = 3` (`:41`), `pump` (`:162–169`) | `active` counts held `inFlight` slots, including terminal work awaiting cleanup, not live sockets |
@@ -150,7 +153,11 @@ Keep both atomic and split experiments to make the modeling assumption
 visible. Before adopting a required gate, independently review correspondence,
 add a deterministic source-level regression for any confirmed cleanup issue,
 and model request identity / abort ownership if that property is selected.
-Phase 24 should validate its eventual off/cancellation contract against the
-implemented code, with re-enable and queued-work semantics stated explicitly.
+Phase 24 implemented cancellation and replacement ownership. A regression
+now exercises a synchronous retry during terminal publication and checks that
+the old finalizer preserves the replacement controller. Provider tests also
+exercise Off, re-enable, and late extraction responses across remounts.
+[Narrative cancellation tests](../../../tests/reasoning/narrative-cancellation.test.ts) ·
+[Provider lifecycle tests](../../../tests/wizard/reasoning-provider-cache.test.tsx)
 No production code, dependency manifest, CI, or required test command was
 changed for this experiment.

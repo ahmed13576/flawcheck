@@ -1,3 +1,5 @@
+import { isIP, isIPv4, SocketAddress } from "node:net";
+
 /** Per-process request limits. Only an operator-configured, proxy-overwritten
  * header supplies client identity. Unconfigured callers share one quota.
  * Counters reset on restart and do not enforce a monetary spending budget. */
@@ -80,8 +82,6 @@ export function checkRateLimit(key: string): RateLimitResult {
 
 /** A header name is a plain token: letters, digits and hyphens. */
 const HEADER_NAME = /^[a-z0-9-]{1,64}$/;
-/** Characters an IPv4 or IPv6 address can contain, at most 45 long. */
-const IP_TEXT = /^[0-9a-fA-F:.]{2,45}$/;
 
 /**
  * The client key for rate limiting. Reads only the one header the operator
@@ -90,8 +90,15 @@ const IP_TEXT = /^[0-9a-fA-F:.]{2,45}$/;
 export function clientIp(req: Request): string {
   const name = process.env.FLAWCHECK_CLIENT_IP_HEADER?.trim().toLowerCase();
   if (!name || !HEADER_NAME.test(name)) return UNKNOWN_KEY;
-  const first = req.headers.get(name)?.split(",")[0]?.trim();
-  return first && IP_TEXT.test(first) ? first : UNKNOWN_KEY;
+  const first = req.headers.get(name)?.split(",", 1)[0].trim();
+  if (!first || first.length > 45 || first.includes("%")) return UNKNOWN_KEY;
+  const family = isIP(first);
+  if (family === 4) return first;
+  if (family !== 6) return UNKNOWN_KEY;
+  const canonical = new SocketAddress({ address: first, family: "ipv6" }).address;
+  // An IPv4-mapped IPv6 address belongs to the same client as its dotted IPv4 form.
+  const mapped = canonical.startsWith("::ffff:") ? canonical.slice(7) : "";
+  return isIPv4(mapped) ? mapped : canonical;
 }
 
 /** Rate-limit response helper: 429 with the Retry-After header. */
