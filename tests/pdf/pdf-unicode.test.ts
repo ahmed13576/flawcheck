@@ -42,7 +42,7 @@ const audit: ReportAudit = { evaluatedAt: "2026-12-09T00:00:00Z", inputHash: "a"
 ] };
 
 describe("bundled report Unicode font coverage", () => {
-  it.each(["\t", "\r"])("rejects a disappearing separator %j without changing input or CSV identities", async separator => {
+  it.each(["\t", "\r", "\u00ad"])("rejects a disappearing character %j without changing input or CSV identities", async separator => {
     const candidate = snapshot();
     candidate.readings[0].cml = "PumpA";
     candidate.readings[1].cml = `Pump${separator}A`;

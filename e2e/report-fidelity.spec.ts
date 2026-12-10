@@ -163,8 +163,10 @@ test("multilingual report downloads preserve input and unsupported glyphs offer 
   await expect(page.getByRole("alert").filter({ hasText: /cannot be preserved in the downloaded PDF/ })).toHaveCount(0);
 });
 
-test("lossy control characters cannot collapse distinct identities in a downloaded report", async ({ page }, info) => {
-  const csv = header + ["ONE,PumpA,A1,12,2024-01-01", "TWO,Pump\tA,A1,11,2024-01-01"].join("\n") + "\n";
+for (const [label, separator] of [["tab", "\t"], ["soft hyphen", "\u00ad"]]) {
+test(`lossy ${label} cannot collapse distinct identities in a downloaded report`, async ({ page }, info) => {
+  const identity = `Pump${separator}A`;
+  const csv = header + ["ONE,PumpA,A1,12,2024-01-01", `TWO,${identity},A1,11,2024-01-01`].join("\n") + "\n";
   await page.goto("/");
   await upload(page, csv, "synthetic-tab-identity.csv");
   await metadata(page);
@@ -172,7 +174,7 @@ test("lossy control characters cannot collapse distinct identities in a download
   await button(page, /^04\s*Report$/).click();
   await sign(page);
   const canonical = await download(page, info, "Download CSV", "control-identities.csv");
-  expect(canonical.toString()).toContain("Pump\tA / A1");
+  expect(canonical.toString()).toContain(`${identity} / A1`);
   expect(canonical.toString()).toContain("PumpA / A1");
   const pending = page.waitForResponse(response => response.url().endsWith("/api/report/pdf"));
   await button(page, "Download PDF").click();
@@ -182,3 +184,4 @@ test("lossy control characters cannot collapse distinct identities in a download
   await expect(button(page, "Retry PDF download")).toBeEnabled();
   await info.attach("control-character-guidance", { body: await page.screenshot(), contentType: "image/png" });
 });
+}

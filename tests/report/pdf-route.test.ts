@@ -103,6 +103,19 @@ describe("POST /api/report/pdf", () => {
     expect(await res.json()).toMatchObject({ code: "pdf_unsupported_characters", error: expect.stringContaining("Use Print report") });
   }, 30_000);
 
+  it("returns the known 422 when a soft hyphen would collapse two CML identities", async () => {
+    const payload = body({
+      readings: [
+        { ...READING, readingId: "synthetic-1", cml: "SYNTHETIC" },
+        { ...READING, readingId: "synthetic-2", cml: "SYNTH\u00adETIC" },
+      ],
+      summary: { total: 2, locations: 2, accept: 2, reCheck: 0, fail: 0 },
+    });
+    const res = await post(payload);
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "pdf_unsupported_characters", error: expect.stringContaining("Use Print report") });
+  }, 30_000);
+
   it.each(["\n", "\r\n"])("still exports signatures with supported line endings %j", async separator => {
     const res = await post(body({ signOff: { ...SIGN_OFF, signature: `First${separator}Second` } }));
     expect(res.status).toBe(200);

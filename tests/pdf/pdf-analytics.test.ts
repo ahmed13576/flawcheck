@@ -262,8 +262,10 @@ describe("readable PDF chart and table coverage", () => {
     }
   }, 30_000);
 
-  it("keeps an unbroken 100-character identity inside both CML table columns", async () => {
-    const identity = "W".repeat(96) + "XYZY";
+  it.each([
+    { layout: "one unbroken word", identity: "W".repeat(96) + "XYZY" },
+    { layout: "nonbreaking spaces", identity: "WWWW\u00a0".repeat(19) + "WXYZY" },
+  ])("keeps a 100-character identity with $layout inside both CML table columns", async ({ identity }) => {
     const pages = await renderedPages(buildPdfDocument(snapshot([reading({ cml: identity })]), null));
     for (const [heading, columnLabel] of [["Top 10 unique CMLs", "Disposition"], ["Master CML Register", "Disp"]]) {
       const tablePages = pages.map(pageLines).filter(lines => lines.some(line => line.text.startsWith(heading)));
@@ -271,10 +273,10 @@ describe("readable PDF chart and table coverage", () => {
       const identityLines = tablePages.flatMap(lines => {
         const columnHeading = lines.find(line => line.text === columnLabel);
         expect(columnHeading).toBeDefined();
-        return lines.filter(line => /^[WXYZ\u00ad-]+$/.test(line.text.trim())).map(line => {
+        return lines.filter(line => /^[WXYZ\u00a0\u00ad-]+$/.test(line.text)).map(line => {
           expect(line.top).toBeGreaterThanOrEqual(columnHeading!.bottom);
           expect(line.right).toBeLessThanOrEqual(line.availableWidth + 0.1);
-          return line.text.trim();
+          return line.text;
         });
       });
       expect(identityLines.join("")).toBe(identity);
