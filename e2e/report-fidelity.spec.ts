@@ -56,6 +56,7 @@ async function printArtifact(page: Page, info: TestInfo, name: string) {
   await expect(report).toHaveCSS("page", "folio-report");
   await expect(report.locator("thead").first()).toHaveCSS("display", "table-header-group");
   await expect(report.locator("table").first()).toHaveCSS("min-width", "0px");
+  await expect(report.getByLabel("Verdict glossary", { exact: true })).toHaveCSS("break-inside", "avoid");
   const path = info.outputPath(name);
   await page.pdf({ path, preferCSSPageSize: true, printBackground: true });
   await info.attach(name, { path, contentType: "application/pdf" });
@@ -160,4 +161,24 @@ test("multilingual report downloads preserve input and unsupported glyphs offer 
   await field(page, "Signature required").fill("Ирина");
   await download(page, info, "Retry PDF download", "unicode-recovered.pdf");
   await expect(page.getByRole("alert").filter({ hasText: /cannot be preserved in the downloaded PDF/ })).toHaveCount(0);
+});
+
+test("lossy control characters cannot collapse distinct identities in a downloaded report", async ({ page }, info) => {
+  const csv = header + ["ONE,PumpA,A1,12,2024-01-01", "TWO,Pump\tA,A1,11,2024-01-01"].join("\n") + "\n";
+  await page.goto("/");
+  await upload(page, csv, "synthetic-tab-identity.csv");
+  await metadata(page);
+  await evaluate(page);
+  await button(page, /^04\s*Report$/).click();
+  await sign(page);
+  const canonical = await download(page, info, "Download CSV", "control-identities.csv");
+  expect(canonical.toString()).toContain("Pump\tA / A1");
+  expect(canonical.toString()).toContain("PumpA / A1");
+  const pending = page.waitForResponse(response => response.url().endsWith("/api/report/pdf"));
+  await button(page, "Download PDF").click();
+  expect((await pending).status()).toBe(422);
+  await expect(page.getByRole("alert").filter({ hasText: /Use Print report to save a PDF/ })).toBeVisible();
+  await expect(button(page, "Print report")).toBeEnabled();
+  await expect(button(page, "Retry PDF download")).toBeEnabled();
+  await info.attach("control-character-guidance", { body: await page.screenshot(), contentType: "image/png" });
 });

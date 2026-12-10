@@ -51,9 +51,12 @@ export async function assertReportPdfGlyphCoverage(snapshot: ReportSnapshot, aud
   const checked = new Set<number>();
   const fallbackGlyphs = new Map<number, number>();
   for (const text of strings) {
+    // The renderer drops tabs and bare CR, joining otherwise distinct names.
+    // LF and CRLF retain a visible line break. Reject without rewriting data.
+    if (/\t|\r(?!\n)/.test(text)) throw new UnsupportedPdfCharactersError();
     for (const character of text) {
       const codePoint = character.codePointAt(0)!;
-      if (checked.has(codePoint) || character === "\n" || character === "\r" || character === "\t") continue;
+      if (checked.has(codePoint) || character === "\n" || character === "\r") continue;
       checked.add(codePoint);
       const selectedFont = fonts.find(font => font?.hasGlyphForCodePoint(codePoint));
       if (!selectedFont) throw new UnsupportedPdfCharactersError();

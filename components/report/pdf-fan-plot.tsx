@@ -14,6 +14,7 @@
 import React from "react";
 import { Svg, Path, Line, Circle, Rect, G, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { PDF_BODY_FONTS, PDF_BOLD_FONTS } from "@/lib/report/pdf-fonts";
+import { noPdfHyphenation, wrapPdfText } from "@/lib/report/pdf-text-layout";
 import type { FanPlotGeometry } from "@/lib/analytics/geometry";
 /**
  * SVG <Text> typography helper. The renderer runtime reads fontSize and
@@ -206,7 +207,7 @@ export function PdfFanPlot({
         {geometry.series.map((s) => (
           <View key={`legend-${s.cmlId}`} style={styles.legendItem}>
             <View style={[styles.swatch, { backgroundColor: s.color }]} />
-            <Text style={styles.legendText}>{s.cmlId}</Text>
+            <Text style={styles.legendText} hyphenationCallback={noPdfHyphenation}>{wrapPdfText(s.cmlId, 60)}</Text>
           </View>
         ))}
       </View>

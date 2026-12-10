@@ -26,6 +26,9 @@ report export case.
 | Multilingual PDF | Local font fallback, unchanged Japanese/Cyrillic input and CSV, actual PDF downloads, safe unsupported-character message and corrected retry |
 | Print layout | Named A4 landscape report pages, repeated table heads, draft and entered-sign-off output, and explicit selected-measurement-page scope |
 | Report persistence | Unsigned export gate; same-evaluation sign-off survives navigation and direct `/report`; fresh session redirects |
+| Unmounted AI preference | Leave the workspace before evaluation, change Off in a second tab, then browser Forward; returned workspace honors Off and sends no generation requests |
+| Report fidelity | Ordinary/long, subset and full downloads; canonical fingerprints and every CML; draft/signed/direct browser print artifacts, repeated table heads, white root canvas and intact glossary block |
+| Lossless export boundaries | Japanese/Cyrillic fixture, unsupported-glyph recovery, and distinct tab-containing identities: preserve input/CSV and return actionable 422 instead of collapsing names |
 | Scale demo | Historical benchmark warning in review/report; frozen 4,912-reading verdict composition; 480 interactive map points |
 | Accessibility | WCAG A/AA axe checks on ingest, review, signed report and results at all three widths |
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createElement } from "react";
+import { cloneElement, createElement } from "react";
 import { Document, Font, Page, Text, renderToBuffer } from "@react-pdf/renderer";
 import { inflateSync } from "node:zlib";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { assertReportPdfGlyphCoverage, UnsupportedPdfCharactersError } from "@/l
 import type { ReportSnapshot } from "@/lib/report/session-snapshot";
 import type { ReportAudit } from "@/lib/report/audit";
 import { ReportPdfRequestSchema } from "@/lib/report/snapshot-schema";
+import { snapshotToCanonicalCsv } from "@/lib/report/canonical-csv";
 
 function unicodeMaps(bytes: Buffer): string {
   return [...bytes.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
@@ -41,6 +42,44 @@ const audit: ReportAudit = { evaluatedAt: "2026-12-09T00:00:00Z", inputHash: "a"
 ] };
 
 describe("bundled report Unicode font coverage", () => {
+  it.each(["\t", "\r"])("rejects a disappearing separator %j without changing input or CSV identities", async separator => {
+    const candidate = snapshot();
+    candidate.readings[0].cml = "PumpA";
+    candidate.readings[1].cml = `Pump${separator}A`;
+    candidate.signOff!.signature = `First${separator}Second`;
+    const original = structuredClone(candidate);
+    const csv = snapshotToCanonicalCsv(candidate);
+    expect(ReportPdfRequestSchema.safeParse({ snapshot: candidate, audit }).success).toBe(true);
+    await expect(assertReportPdfGlyphCoverage(candidate, audit)).rejects.toBeInstanceOf(UnsupportedPdfCharactersError);
+    expect(candidate).toEqual(original);
+    expect(snapshotToCanonicalCsv(candidate)).toBe(csv);
+    expect(csv).toContain(`Pump${separator}A`);
+  });
+
+  it.each(["\n", "\r\n"])("preserves supported line endings %j as separate rendered signature lines", async separator => {
+    const candidate = snapshot();
+    candidate.signOff!.signature = `First${separator}Second`;
+    await expect(assertReportPdfGlyphCoverage(candidate, audit)).resolves.toBeUndefined();
+    type LayoutNode = { lines?: Array<{ string: string }>; children?: LayoutNode[] };
+    let layout: LayoutNode | undefined;
+    await renderToBuffer(cloneElement(buildPdfDocument(candidate, audit), { onRender: (data: unknown) => {
+      layout = (data as { _INTERNAL__LAYOUT__DATA_: LayoutNode })._INTERNAL__LAYOUT__DATA_;
+    } }));
+    const lines: string[] = [];
+    function visit(node: LayoutNode) {
+      lines.push(...(node.lines?.map(line => line.string) ?? []));
+      node.children?.forEach(visit);
+    }
+    expect(layout).toBeDefined();
+    visit(layout!);
+    // Textkit may retain the CR control at the end of a CRLF line; the
+    // following word must still be a separate rendered line, not concatenated.
+    expect(lines.some(line => /^First\r?$/.test(line))).toBe(true);
+    expect(lines).toContain("Second");
+    expect(lines).not.toContain("FirstSecond");
+    expect(candidate.signOff!.signature).toBe(`First${separator}Second`);
+  }, 30_000);
+
   it("rejects a compatibility alias before it can change a later report's ordinary character mapping", async () => {
     const alias = snapshot();
     alias.sourceName = "synthetic.csv";

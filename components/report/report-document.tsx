@@ -484,7 +484,7 @@ export function ReportDocument({
               the PDF page-1 footer and the Screen 3 footer — one constant, every
               renderer. Real text (never a tooltip/title), clause sub-lines composed
               ONLY via citationRef — cite-don't-quote, zero hardcoded clause strings. */}
-          <div aria-label="Verdict glossary" className="mt-1 flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
+          <div aria-label="Verdict glossary" className="mt-1 flex flex-col gap-2 rounded-lg border border-border bg-card p-4 print:break-inside-avoid">
             {VERDICT_GLOSSARY_ORDER.map((verdict) => {
               const entry = VERDICT_GLOSSARY[verdict];
               return (
@@ -521,6 +521,7 @@ export function ReportDocument({
         )}
 
 
+        <div className="contents print:block print:break-inside-avoid">
         <section className="flex flex-col gap-3 border-b border-border pb-6">
           <h2 className="text-xl font-semibold tracking-tight">Audit appendix</h2>
           <p className="font-mono text-xs break-all text-muted-foreground">
@@ -562,6 +563,7 @@ export function ReportDocument({
           stated assumptions. Confirm findings, calculations, and disposition
           through the responsible inspector and applicable procedures.
         </footer>
+        </div>
       </article>
 
       {/* Action footer — omitted in print variant (browser supplies chrome). */}

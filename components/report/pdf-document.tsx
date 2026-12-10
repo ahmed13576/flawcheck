@@ -20,7 +20,7 @@
  * Styling: Helvetica (body) + Courier (numeric), with a bundled Unicode fallback.
  */
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
-import type { ReportSnapshot, ReportSignOff } from "@/lib/report/session-snapshot";
+import type { ReportSnapshot } from "@/lib/report/session-snapshot";
 import type { ReportAudit } from "@/lib/report/audit";
 import type { ReadingResult } from "@/lib/ingest/session";
 import type { CmlHeatmapItem } from "@/lib/analytics/geometry";
@@ -30,7 +30,6 @@ import {
   citationRef,
   REPORT_UNIT_ASSUMPTION_COPY,
   ASSESSMENT_SCOPE_COPY,
-  ENTERED_SIGN_OFF_COPY,
   FROZEN_FULL_BENCHMARK_COPY,
   UNKNOWN_RATE_COPY,
   governingRateForDisplay,
@@ -44,10 +43,12 @@ import { calcFanPlotGeometry } from "@/lib/analytics/geometry";
 import { buildLimitingSeries } from "@/lib/analytics/adapters";
 import { PdfFanPlot } from "@/components/report/pdf-fan-plot";
 import { PdfHeatmap } from "@/components/report/pdf-heatmap";
+import { PdfSignOff } from "@/components/report/pdf-sign-off";
 import { buildCmlSummaries, topCriticalCmls, type CmlSummaryRow } from "@/lib/calc/cml-summary";
 import { toMm } from "@/lib/calc/units";
 import { roundTo } from "@/lib/calc/round";
 import { PDF_BODY_FONTS, PDF_MONO_FONTS } from "@/lib/report/pdf-fonts";
+import { noPdfHyphenation, wrapPdfText } from "@/lib/report/pdf-text-layout";
 
 const styles = StyleSheet.create({
   page: { fontFamily: PDF_BODY_FONTS, fontSize: 8, color: "#111111", padding: 24, paddingBottom: 38 },
@@ -131,14 +132,16 @@ function cmlCounts(rows: CmlSummaryRow[]) {
 
 const TOP10_WIDTHS = [4, 15, 12, 12, 12, 11, 13, 14, 7];
 
-function tableRow(cells: Array<string | number>, widths: number[], header = false, key?: string | number, allowSplit = false) {
+function tableRow(cells: Array<string | number>, widths: number[], header = false, key?: string | number, allowSplit = false, identityColumn?: number) {
   // A valid identity can contain enough explicit newlines to exceed a sheet.
   // Keep ordinary rows together, but preserve multiline values by continuing.
   const splitMultiline = !header && cells.some(cell => /[\r\n]/.test(String(cell)));
   return (
     <View key={key} wrap={allowSplit || splitMultiline} style={header ? styles.headRow : styles.row}>
       {cells.map((cell, i) => (
-        <Text key={i} style={[header ? styles.h : styles.c, { width: `${widths[i]}%` }]}>{String(cell)}</Text>
+        <Text key={i} hyphenationCallback={noPdfHyphenation} style={[header ? styles.h : styles.c, { width: `${widths[i]}%` }]}>
+          {i === identityColumn ? wrapPdfText(String(cell), Math.max(1, Math.floor((794 * widths[i] / 100 - 6) / 8.4))) : String(cell)}
+        </Text>
       ))}
     </View>
   );
@@ -207,9 +210,11 @@ export function buildClauseReferenceLines(requiredMm: number | null, gaugeMm: nu
 }
 
 export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | null | undefined) {
-  const signedOff: ReportSignOff | null = snapshot.signOff ?? null;
-  const compactSignOff = Object.values(signedOff ?? {}).every(value => value.length <= 80 && !/[\r\n]/.test(value));
-  const chipText = signedOff ? `Sign-off entered by ${signedOff.name}` : "Draft · Pending inspector sign-off";
+  const signedOff = snapshot.signOff ?? null;
+  const compactName = signedOff && signedOff.name.length <= 30 && !/[\r\n]/.test(signedOff.name);
+  const chipText = signedOff
+    ? compactName ? `Sign-off entered by ${signedOff.name}` : "Inspector sign-off entered"
+    : "Draft · Pending inspector sign-off";
   const unitLine = REPORT_UNIT_ASSUMPTION_COPY.replace("{csv}", snapshot.units.csvThickness).replace(
     "{meta}",
     snapshot.units.metadata,
@@ -275,8 +280,8 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           <Text style={styles.title}>FlawCheck NDT Examination Report</Text>
           <Text style={[styles.small, { maxWidth: "40%", textAlign: "right" }]}>{chipText}</Text>
         </View>
-        <Text style={styles.subtitle}>
-          Generated {dateOnly(new Date().toISOString())} · Evaluation date {dateOnly(snapshot.evaluatedAt)} · Source {snapshot.sourceName}
+        <Text style={styles.subtitle} hyphenationCallback={noPdfHyphenation}>
+          Generated {dateOnly(new Date().toISOString())} · Evaluation date {dateOnly(snapshot.evaluatedAt)} · Source {wrapPdfText(snapshot.sourceName, 75)}
         </Text>
         <Text style={styles.mono}>Canonical CSV/server seal: {seal}</Text>
         <Text style={styles.small}>The seal pairs this PDF with the corresponding CSV.</Text>
@@ -393,7 +398,7 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
             rlText(r.remainingLifeYears),
             flags(r.flags),
             verdictLabel(r.disposition),
-          ], TOP10_WIDTHS, false, r.cmlId, true,
+          ], TOP10_WIDTHS, false, r.cmlId, true, 1,
         ))}
         {footer}
       </Page>
@@ -429,6 +434,8 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
             widths,
             false,
             r.cmlId,
+            false,
+            0,
           ),
         )}
         {footer}
@@ -464,13 +471,21 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
           </Text>
         ))}
 
-        <Text style={styles.section} minPresenceAhead={28}>PT/MT indication triage</Text>
         {snapshot.indications.length === 0 ? (
-          <Text style={styles.small}>No PT/MT indications recorded for this evaluation.</Text>
+          <View wrap={false}>
+            <Text style={styles.section}>PT/MT indication triage</Text>
+            <Text style={styles.small}>No PT/MT indications recorded for this evaluation.</Text>
+          </View>
         ) : (
           <View>
+            {/* Six bounded triage rows and their headings fit together even
+                when every row includes the inspector-review warning. Each
+                continuation therefore retains its column meanings. */}
+            {Array.from({ length: Math.ceil(snapshot.indications.length / 6) }, (_, group) => (
+            <View key={group} wrap={false}>
+            <Text style={styles.section}>PT/MT indication triage{group ? " (continued)" : ""}</Text>
             {tableRow(["Method", "Assessed shape", "Dimensions", "Verdict", "Clause reference"], [10, 18, 20, 16, 36], true)}
-            {snapshot.indications.map((ind) => {
+            {snapshot.indications.slice(group * 6, group * 6 + 6).map((ind) => {
               const dimensions = `L ${n(ind.lengthMm, 1)} × W ${n(ind.widthMm, 1)} mm`;
               return tableRow(
                 [
@@ -485,6 +500,8 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
                 ind.id,
               );
             })}
+            </View>
+            ))}
           </View>
         )}
 
@@ -492,40 +509,15 @@ export function buildPdfDocument(snapshot: ReportSnapshot, audit: ReportAudit | 
         <Text style={styles.monoSmall}>input hash: {audit?.inputHash ?? "—"}</Text>
         {audit?.steps ? (
           audit.steps.map((step) => (
-            <Text key={step.step} style={styles.monoSmall}>
-              {telemetryLine(step)}
+            <Text key={step.step} style={styles.monoSmall} hyphenationCallback={noPdfHyphenation}>
+              {wrapPdfText(telemetryLine(step), 90)}
             </Text>
           ))
         ) : (
           <Text style={styles.monoSmall}>audit: — (no telemetry recorded)</Text>
         )}
 
-        {/* Compact fields travel with their introduction. Long or multiline
-            entries remain splittable rather than overflowing the paper. */}
-        <View wrap={!compactSignOff}>
-        <View wrap={false} minPresenceAhead={40}>
-          <Text style={styles.section}>Inspector sign-off</Text>
-          <Text style={styles.small}>{ENTERED_SIGN_OFF_COPY}</Text>
-        </View>
-        <View style={styles.grid}>
-          <View style={{ width: "25%", paddingRight: 4 }}>
-            <Text style={styles.gridLabel}>Name</Text>
-            <Text style={styles.gridValue}>{signedOff?.name ?? ""}</Text>
-          </View>
-          <View style={{ width: "25%", paddingRight: 4 }}>
-            <Text style={styles.gridLabel}>Certification</Text>
-            <Text style={styles.gridValue}>{signedOff?.certification ?? ""}</Text>
-          </View>
-          <View style={{ width: "25%", paddingRight: 4 }}>
-            <Text style={styles.gridLabel}>Date</Text>
-            <Text style={styles.gridValue}>{signedOff?.date ?? ""}</Text>
-          </View>
-          <View style={{ width: "25%", paddingRight: 4 }}>
-            <Text style={styles.gridLabel}>Signature</Text>
-            <Text style={styles.gridValue}>{signedOff?.signature ?? ""}</Text>
-          </View>
-        </View>
-        </View>
+        <PdfSignOff signOff={signedOff} />
         <View wrap={false}>
           <Text style={styles.section} minPresenceAhead={28}>Report limits</Text>
           <Text style={styles.small}>

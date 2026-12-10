@@ -155,7 +155,11 @@ interface PdfNode {
 interface RenderedNode {
   type?: string;
   box?: { top: number; height: number };
-  lines?: Array<{ string: string; box: { y: number; height: number } }>;
+  lines?: Array<{
+    string: string;
+    box: { x: number; y: number; width: number; height: number };
+    runs: Array<{ positions: Array<{ xAdvance: number }> }>;
+  }>;
   children?: RenderedNode[];
 }
 
@@ -170,15 +174,18 @@ async function renderedPages(document: ReturnType<typeof buildPdfDocument>): Pro
   return layout!.children!;
 }
 
-function pageLines(page: RenderedNode): Array<{ text: string; top: number; bottom: number }> {
-  const lines: Array<{ text: string; top: number; bottom: number }> = [];
+function pageLines(page: RenderedNode) {
+  const lines: Array<{ text: string; top: number; bottom: number; right: number; availableWidth: number }> = [];
   function visit(node: RenderedNode, parentTop: number): void {
     const top = parentTop + (node.box?.top ?? 0);
     // Textkit retains original line offsets in continuation fragments; the
     // PDF renderer translates each fragment's first line back to its box top.
     const originY = node.lines?.[0]?.box.y ?? 0;
     for (const line of node.lines ?? []) {
-      lines.push({ text: line.string, top: top + line.box.y - originY, bottom: top + line.box.y - originY + line.box.height });
+      const lineTop = top + line.box.y - originY;
+      // The box width is the allotted space. Sum the glyph advances to measure the content.
+      const advance = line.runs.flatMap(run => run.positions).reduce((width, position) => width + position.xAdvance, 0);
+      lines.push({ text: line.string, top: lineTop, bottom: lineTop + line.box.height, right: line.box.x + advance, availableWidth: line.box.width });
     }
     for (const child of node.children ?? []) visit(child, top);
   }
@@ -255,6 +262,25 @@ describe("readable PDF chart and table coverage", () => {
     }
   }, 30_000);
 
+  it("keeps an unbroken 100-character identity inside both CML table columns", async () => {
+    const identity = "W".repeat(96) + "XYZY";
+    const pages = await renderedPages(buildPdfDocument(snapshot([reading({ cml: identity })]), null));
+    for (const [heading, columnLabel] of [["Top 10 unique CMLs", "Disposition"], ["Master CML Register", "Disp"]]) {
+      const tablePages = pages.map(pageLines).filter(lines => lines.some(line => line.text.startsWith(heading)));
+      expect(tablePages.length).toBeGreaterThan(0);
+      const identityLines = tablePages.flatMap(lines => {
+        const columnHeading = lines.find(line => line.text === columnLabel);
+        expect(columnHeading).toBeDefined();
+        return lines.filter(line => /^[WXYZ\u00ad-]+$/.test(line.text.trim())).map(line => {
+          expect(line.top).toBeGreaterThanOrEqual(columnHeading!.bottom);
+          expect(line.right).toBeLessThanOrEqual(line.availableWidth + 0.1);
+          return line.text.trim();
+        });
+      });
+      expect(identityLines.join("")).toBe(identity);
+    }
+  }, 30_000);
+
   it("preserves the final signature line when entered sign-off spans physical pages", async () => {
     const candidate = snapshot(multiPointReadings());
     const signature = "S\n".repeat(90) + "SIGNATURE-END";
@@ -272,7 +298,83 @@ describe("readable PDF chart and table coverage", () => {
       expect(line.top).toBeGreaterThanOrEqual(24);
       expect(line.bottom).toBeLessThanOrEqual(line.pageHeight - 38 + 0.1);
     }
+    for (const page of pages) {
+      const lines = pageLines(page);
+      const firstValue = lines.find(line => line.text === "S" || line.text === "SIGNATURE-END");
+      if (!firstValue) continue;
+      expect(lines.some(line => /^Signature(?: \(continued\))?$/.test(line.text) && line.bottom <= firstValue.top)).toBe(true);
+    }
+    expect(pages.flatMap(pageLines).some(line => line.text === "Signature (continued)")).toBe(true);
     expect(pages.flatMap(pageLines).map(line => line.text).join(" ")).toContain("Report limits");
+  }, 30_000);
+
+  it("keeps each long sign-off field label with its complete value", async () => {
+    const candidate = snapshot(multiPointReadings());
+    candidate.signOff = {
+      name: "Synthetic reviewer " + "long name ".repeat(16),
+      certification: "TEST ONLY " + "qualification ".repeat(12),
+      date: "2026-12-10", signature: "Synthetic signature " + "entered text ".repeat(12),
+    };
+    const pages = await renderedPages(buildPdfDocument(candidate, null));
+    for (const [label, value] of [["Name", candidate.signOff.name], ["Certification", candidate.signOff.certification], ["Date", candidate.signOff.date], ["Signature", candidate.signOff.signature]]) {
+      const relevant = pages.filter(page => pageLines(page).some(line => line.text === label));
+      expect(relevant).toHaveLength(1);
+      const lines = pageLines(relevant[0]);
+      const text = lines.map(line => line.text).join(" ").replace(/\s+/g, " ");
+      expect(text).toContain(value.trim().replace(/\s+/g, " "));
+      expect(lines.find(line => line.text === label)!.bottom).toBeLessThan(lines.find(line => line.text.startsWith(value.split(" ")[0]))!.bottom);
+    }
+  }, 30_000);
+
+  it.each([80, 200])("keeps an unbroken %i-character signature under its label and in the page", async length => {
+    const candidate = snapshot(multiPointReadings());
+    const signature = "W".repeat(length - 4) + "XYZY";
+    candidate.signOff = { name: "Synthetic Reviewer", certification: "TEST ONLY", date: "2026-12-10", signature };
+    const pages = await renderedPages(buildPdfDocument(candidate, null));
+    const signatureLines = pages.flatMap(page => {
+      const lines = pageLines(page);
+      const fragments = lines.filter(line => /^[WXYZ\u00ad-]+$/.test(line.text.trim()));
+      if (!fragments.length) return [];
+      for (const line of fragments) {
+        expect(lines.some(label => /^Signature(?: \(continued\))?$/.test(label.text) && label.bottom <= line.top)).toBe(true);
+        expect(line.right).toBeLessThanOrEqual(line.availableWidth + 0.1);
+        expect(line.bottom).toBeLessThanOrEqual(page.box!.height - 38 + 0.1);
+      }
+      return fragments.map(line => line.text.trim());
+    });
+    expect(signatureLines.join("")).toBe(signature);
+  }, 30_000);
+
+  it("does not let a valid multiline name push executive content behind blank pages", async () => {
+    const candidate = snapshot(multiPointReadings());
+    candidate.signOff = { name: "START" + "\n".repeat(185) + "NAME-END", certification: "TEST ONLY", date: "2026-12-10", signature: "Synthetic signature" };
+    expect(candidate.signOff.name.length).toBeLessThanOrEqual(200);
+    const pages = await renderedPages(buildPdfDocument(candidate, null));
+    const firstText = pageLines(pages[0]).map(line => line.text).join(" ");
+    expect(firstText).toContain("Inspector sign-off entered");
+    expect(firstText).toContain("Population reconciliation");
+    expect(firstText).not.toContain("NAME-END");
+    const endingPage = pages.find(page => pageLines(page).some(line => line.text === "NAME-END"));
+    expect(endingPage).toBeDefined();
+    expect(pageLines(endingPage!).some(line => line.text === "Name (continued)")).toBe(true);
+  }, 30_000);
+
+  it("keeps triage column meanings on every page of a maximum-size crack review", async () => {
+    const candidate = snapshot(multiPointReadings());
+    candidate.indications = Array.from({ length: 50 }, (_, index) => ({
+      id: `synthetic-${index}`, method: "MT", morphology: "linear", lengthMm: 2, widthMm: 0.2,
+      count: 1, edgeSeparationMm: null, crackSuspect: true, verdict: "reject",
+      citationId: "asme_b31_3_344_3_2", detail: "Synthetic inspector review.",
+    }));
+    const pages = await renderedPages(buildPdfDocument(candidate, null));
+    const triagePages = pages.filter(page => pageLines(page).some(line => line.text === "MT"));
+    expect(triagePages.length).toBeGreaterThan(1);
+    expect(triagePages.flatMap(pageLines).filter(line => line.text === "MT")).toHaveLength(50);
+    for (const page of triagePages) {
+      const lines = pageLines(page);
+      for (const label of ["Method", "Dimensions", "Verdict", "Clause reference"]) expect(lines.some(line => line.text === label)).toBe(true);
+      for (const line of lines) expect(line.bottom).toBeLessThanOrEqual(page.box!.height - 12);
+    }
   }, 30_000);
 
   it("retains colliding CML tails as distinct full fan identities and labels chart units", () => {
@@ -346,9 +448,11 @@ describe("readable PDF chart and table coverage", () => {
     candidate.sourceName = `synthetic-${"long-source-".repeat(12)}.csv`;
     const doc = buildPdfDocument(candidate, null);
     const register = (doc.props.children as PdfNode[]).find(page => collectText(page).includes("Master CML Register"));
-    const text = collectText(register).join(" ");
+    // These fixtures have no input line breaks. Remove the PDF's layout breaks when comparing the identities.
+    const joinedText = (node: unknown) => collectText(node).map(text => text.replaceAll("\n", "")).join(" ");
+    const text = joinedText(register);
     for (const identity of identities) expect(text).toContain(identity);
-    expect(collectText(doc).join(" ")).toContain(candidate.sourceName);
+    expect(joinedText(doc)).toContain(candidate.sourceName);
   });
 });
 

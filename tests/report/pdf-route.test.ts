@@ -97,6 +97,18 @@ function post(payload: unknown | string): Promise<Response> {
 }
 
 describe("POST /api/report/pdf", () => {
+  it.each(["\t", "\r"])("returns the known 422 for disappearing separator %j", async separator => {
+    const res = await post(body({ signOff: { ...SIGN_OFF, signature: `First${separator}Second` } }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "pdf_unsupported_characters", error: expect.stringContaining("Use Print report") });
+  }, 30_000);
+
+  it.each(["\n", "\r\n"])("still exports signatures with supported line endings %j", async separator => {
+    const res = await post(body({ signOff: { ...SIGN_OFF, signature: `First${separator}Second` } }));
+    expect(res.status).toBe(200);
+    expect(Buffer.from(await res.arrayBuffer()).subarray(0, 4).toString("latin1")).toBe("%PDF");
+  }, 30_000);
+
   it("rejects unsupported rendered characters with a safe actionable 422 instead of corrupting text", async () => {
     const payload = body({ signOff: { ...SIGN_OFF, signature: "Synthetic unsupported \u{1f9ea}" } });
     const res = await post(payload);
@@ -330,6 +342,11 @@ function collectText(node: unknown, out: string[]): void {
     return;
   }
   if (node && typeof node === "object") {
+    const element = node as { type?: unknown; props?: { children?: unknown } };
+    if (typeof element.type === "function") {
+      collectText(element.type(element.props), out);
+      return;
+    }
     const { children } = (node as { props?: { children?: unknown } }).props ?? {};
     if (typeof children !== "function") collectText(children, out);
   }
