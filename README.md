@@ -1,169 +1,82 @@
-# FlawCheck · NDT Inspection Copilot
+# FlawCheck
 
-FlawCheck turns ultrasonic thickness data and PT/MT notes into a deterministic NDT examination report. TypeScript computes every engineering value and verdict; NVIDIA Nemotron 3.5 Super VL on Nebius Token Factory writes the narrative around those numbers when a runtime key is supplied.
+FlawCheck helps review ultrasonic thickness (UT) readings and record liquid penetrant (PT) and magnetic particle (MT) indications. Upload a CSV, check the inspection setup, and see which readings and condition monitoring locations (CMLs) need attention. The results workspace includes wall-loss trends, a heatmap, and a searchable register. You can take a PDF examination report and a canonical CSV back to the inspection team.
 
-Built for the [Nebius x NVIDIA Global AI Hackathon](https://devpost.com/hackathons), Best Apps and Agents track.
+TypeScript calculates required thickness, corrosion rates, remaining life, and the `ACCEPT`, `RE-CHECK`, and `FAIL` verdicts. Optional NVIDIA Nemotron extraction and narration run on Nebius Token Factory. The app supplies the computed facts to the model and renders clause references from a fixed allowlist.
 
-![tests](https://img.shields.io/badge/tests-795%20passing-brightgreen?style=flat-square) ![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square) ![next](https://img.shields.io/badge/Next.js-16-black?style=flat-square) ![stack](https://img.shields.io/badge/NVIDIA-Nemotron%203.5%20Super%20VL-76b900?style=flat-square)
+[Run the sample](#run-the-sample-locally) · [Use your own CSV](#review-your-own-register) · [Configure providers](#optional-providers) · [Check the project](#development-and-verification)
 
-> **The invariant:** TypeScript computes every engineering number and verdict. The model never touches arithmetic. Each verdict is deterministic, each citation is renderer-locked, and each report is stamped as an engineering aid rather than a certification or a final approval.
+![Folio shows all 40 sample locations below the required thickness and lists the quality flags found across 420 readings.](.github/images/folio-sample.png)
 
-## What it does
+## Run the sample locally
 
-| # | Stage | What happens |
-|---|---|---|
-| 1 | Ingest | Upload an ultrasonic thickness CSV, or load the bundled Zenodo sample |
-| 2 | Review | Confirm column mapping, component metadata and PT/MT notes |
-| 3 | Evaluate | Pure TypeScript computes t-required, corrosion rates, remaining life and FAIL / RE-CHECK / ACCEPT against ASME B31.3, API 570 and API 574. The results workspace opens ten analytics spreads over the same values |
-| 4 | Reason | Nemotron 3.5 Super VL streams a clause-cited narrative around the precomputed values; every citation resolves through a renderer-locked allowlist |
-| 5 | Report | Download a PDF and a canonical CSV, with the audit trail, inspector sign-off, SHA-256 register seal and limitations notice |
+Use Node.js 24 or newer. The sample and report workflow work without API keys. Keep `NEBIUS_API_KEY` and `TAVILY_API_KEY` unset for the local walkthrough. The initial install and application compilation require internet access for npm packages and the bundled web fonts.
 
-Reasoning panes load when you open them. If extraction is still running, the app shows a waiting message instead of sending the request, and the narrative starts automatically once extraction finishes. Panes that already loaded stay cached, closing a row never starts a new request, and returning from the report keeps the extracted context and the narratives already loaded.
-
-The results workspace uses a print-style Folio shell. Ten spreads cover the executive summary, component breakdown, baseline versus latest wall, verdict volume, wall-loss timeline, limiting fan, heatmap, flags, correlation and the searchable register. Press G for the layout grid, J and K to move between spreads, and open the control panel for seven contrast-checked themes. The report preview reuses the same sign-off and export path as the direct `/report` page.
-
-## Run it locally
-
-You need Node.js 24 or newer. A Nebius key is optional; without one the app runs in deterministic fallback.
-
-```bash
+```sh
 git clone https://github.com/ahmed13576/flawcheck.git
 cd flawcheck
-npm install
-cp .env.example .env.local   # set NEBIUS_API_KEY for live inference
-npm run dev                  # http://localhost:3000
+npm ci
+npm run build
+npm start
 ```
 
-If the development server is unavailable on your machine, use the production server instead: `npm run build` then `npm start`.
+1. Open [the local workspace](http://localhost:3000) and select **Explore a sample inspection**. It loads 420 readings from WBT-S6, covering 40 CMLs. **Load full register (scale demo)** loads 4,912 readings across 12 tank locations.
+2. In the review screen, check the mapped columns, units, and assumptions, then select **Run evaluation**.
+3. In the Folio workspace, open the searchable register to follow a CML back through its measurement history. Use **Open report preview** to inspect the report. The report's inspector sign-off fields unlock its PDF and CSV download buttons. You can also download the canonical CSV directly from the results register.
 
-On the landing page, **Explore a sample inspection** runs a one-click demo over 420 readings from the WBT-S6 tank section. **Load full register (scale demo)** runs the complete 4,912-reading register.
+The WBT-S6 example separates individual readings from CML dispositions. Some readings pass the configured threshold, while all 40 CMLs are marked `FAIL` because each location's historical minimum governs. The sample applies piping criteria to historical tank-plate data to exercise the software. Use it to explore the workflow and compare outputs.
 
-## How it is built
+## Review your own register
 
-```
-Parse → Calculate → Narrate → Render
+Start with the [six-row example CSV](public/sample-ut-register.csv) to see the file format. Uploads support `.csv` files up to 25 MB and 50,000 data rows. Confirm the column mapping, thickness units, point identity, dates, and component metadata before evaluating. Record PT/MT indications during review when you have them.
 
-  lib/ingest/     CSV parser, column mapping, validation, grouping
-  lib/calc/       Pure TypeScript calc engine (t-min, corrosion, RL, verdicts)
-  lib/reasoning/  Citation tokenizer, deterministic fallback, 4 server lints
-  lib/llm/        Nebius Token Factory client (json_object → Zod → 1 retry)
-  lib/report/     Snapshot, PDF schema, audit trail, canonical CSV
-  app/api/        SSE streaming routes (extraction, narrative, PDF, CSV)
-```
+The calculation engine implements selected rules from ASME B31.3, API 570, and API 574. The report labels missing or excluded corrosion history as an unknown rate. If the canonical CSV shows a zero governing rate, read it with the history flags and companion report. The full-register benchmark contains nine groups with conflicting thicknesses for the same point and date. The app preserves its historical benchmark output for comparison and blocks ambiguous point identity or history on ordinary uploads.
 
-Analytics has one geometry engine and two renderers. `lib/analytics/` does the heatmap binning, trend regression and gauge maths in pure TypeScript, with no React and no arithmetic outside `lib/calc`. `components/analytics/` draws it as live SVG on the results screen, and `components/report/pdf-trend-curve.tsx` plus `pdf-heatmap.tsx` draw the same geometry as vector PDF.
+The PDF includes the entered sign-off, an audit trail, and the SHA-256 digest of the canonical CSV. Keep the two files together if you need to verify that the register matches the report. The app records the sign-off fields as entered. The responsible inspector must confirm the inspection basis, findings, calculations, and disposition before using the report in service decisions. Treat the verdicts as screening results. Code compliance, fitness-for-service assessment, inspection interval approval, and continued-service authorization require their applicable procedures and responsible roles.
 
-### Dependency graph
+## Optional providers
+
+Copy [.env.example](.env.example) to `.env.local` to configure local development. On a deployment, set the same variables on the server. Use a Next.js host with a Node runtime for the report and streaming routes. Netlify was used for the hackathon deployment.
+
+| Variable | Purpose |
+| --- | --- |
+| `NEBIUS_API_KEY` | Enables model calls when the model IDs are also configured. |
+| `NEBIUS_MODEL_EXTRACTION`, `NEBIUS_MODEL_REASONING` | The template sets both to `nvidia/Nemotron-3.5-Super-VL`. With valid credentials, the server checks the configured IDs against the provider catalog. |
+| `NEBIUS_BASE_URL` | Optional override for the Nebius Token Factory API endpoint. |
+| `FLAWCHECK_DISABLE_LLM` | Set to `1` to disable server-side extraction and narration. |
+| `TAVILY_API_KEY` | Enables optional code-edition and errata link lookup in the report preview. The report works without it. |
+
+**Use AI extraction and narration** controls generation in the current browser. Raw CSV parsing and engineering calculations happen in the browser. With model generation enabled, the app server and Nebius can receive inspection context, including metadata, notes, indication descriptions, and selected computed facts. PDF and CSV downloads send evaluated records and report details to the app server. The optional Tavily lookup sends a design-code query. Exports, reference lookup, and startup model checks have separate controls from the browser's AI setting.
+
+## How the data moves
 
 ```mermaid
-graph LR
-  G0["app"]
-  G1["app/api"]
-  G2["components/report"]
-  G3["components/wizard"]
-  G4["hooks"]
-  G5["lib/api"]
-  G6["lib/calc"]
-  G7["lib/ingest"]
-  G8["lib/llm"]
-  G9["lib/reasoning"]
-  G10["lib/report"]
-  G11["lib/wizard"]
-  G3 -->|75| G7
-  G11 -->|43| G7
-  G3 -->|36| G11
-  G1 -->|35| G5
-  G1 -->|34| G9
-  G2 -->|31| G10
-  G0 -->|29| G3
-  G1 -->|25| G8
-  G3 -->|25| G10
-  G6 -->|23| G7
-  G9 -->|22| G7
-  G10 -->|21| G7
-  G0 -->|17| G10
-  G9 -->|17| G6
-  G7 -->|16| G6
-  G3 -->|15| G4
+flowchart LR
+    Input["UT CSV and PT/MT inputs"] --> Review["Mapping, units and inspection setup"]
+    Review --> Calc["TypeScript evaluation"]
+    Calc --> Folio["Folio charts and findings register"]
+    Calc --> Report["Report preview and exports"]
+    Calc -.-> Narrative["Optional model narration"]
+    Narrative -.-> Folio
 ```
 
-## Models and providers
+The [calculation engine](lib/calc/README.md) reads policy values from [`lib/criteria/`](lib/criteria/). [`lib/analytics/`](lib/analytics/) supplies geometry shared by several workspace and PDF charts. [`lib/report/`](lib/report/) handles the report snapshot, audit trail, and canonical export.
 
-| Role | Model | Usage |
-|---|---|---|
-| Acceptance narrative | `nvidia/Nemotron-3.5-Super-VL` | Streaming SSE, `reasoning_effort: low` |
-| Extraction and structuring | `nvidia/Nemotron-3.5-Super-VL` | Batched, `json_object` mode |
-| Deterministic fallback | none, pure TypeScript | Always available, no network, no cost |
+## Development and verification
 
-Model IDs come from the environment and are validated at startup against the live `/v1/models` catalog.
-
-## Tavily code-edition lookup
-
-After an evaluation, the report screen asks Tavily once for code-edition and errata sources relevant to the design code. Results are cached per evaluation and time out after three seconds. A missing key, a timeout or a failed request returns no links, and the report still renders.
-
-## Tests and gates
-
-| Gate | Command | Result |
-|---|---|---|
-| Unit and integration | `npm test` | 795 passed, 5 skipped (hermetic, no network, key-independent) |
-| Strict TypeScript | `npm run typecheck` | clean |
-| Lint | `npm run lint` | 0 errors |
-| Production build | `npm run build` | 12 routes |
-| Report artifacts | `npm run generate:wbt-s6-report` then `python scripts/verify_pdf.py` | 3 pages, seal matches the canonical CSV |
-
-Live model tests sit behind a gate and need a key:
-
-```bash
-FLAWCHECK_LIVE_LLM=1 npm test
+```sh
+npm test
+npm run typecheck
+npm run lint
+npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-## Deploy
+GitHub Actions runs the [verification workflow](.github/workflows/verify.yml) with model generation disabled. For a local report artifact, run `npm run generate:wbt-s6-report`. With Python's `pdfplumber` and `pypdf` installed, `python scripts/verify_pdf.py` checks report text, layout bounds, and the CSV digest. See [Contributing](CONTRIBUTING.md) and the [verification notes](verification/formal/README.md) for more detail.
 
-The app is a stock Next.js 16 project with Node-runtime API routes, SSE streaming and server-side react-pdf, so Netlify's Next.js runtime deploys it without changes.
+## Dataset and license
 
-1. Push the repo to GitHub and import it in Netlify. Build command is `npm run build`.
-2. Set environment variables under **Site configuration → Environment variables**.
+The bundled inspection demos come from A. Pudar's Appendix A ultrasonic thickness register, with readings from 11 survey campaigns. The WBT-S6 subset keeps all dates for that tank section. [Zenodo dataset (CC BY 4.0)](https://doi.org/10.5281/zenodo.16780668) · [Fixture attribution and transformations](lib/demo/ATTRIBUTION.md) · [WBT-S6 CSV](public/sample-ut-register-subset.csv)
 
-| Variable | Required | Value |
-|---|---|---|
-| `NEBIUS_API_KEY` | no | your Token Factory key, only for live Nemotron inference |
-| `NEBIUS_BASE_URL` | no | defaults to `https://api.tokenfactory.nebius.com/v1/` |
-| `NEBIUS_MODEL_REASONING` | no | defaults to `nvidia/Nemotron-3.5-Super-VL` |
-| `NEBIUS_MODEL_EXTRACTION` | no | defaults to `nvidia/Nemotron-3.5-Super-VL` |
-| `TAVILY_API_KEY` | no | enables the code-edition lookup |
-| `FLAWCHECK_DISABLE_LLM` | no | `1` forces deterministic fallback with zero model calls |
-
-Without a Nebius key the app still runs end to end. Every evaluation falls back to the deterministic engine, and the UI labels it as fallback.
-
-## Dataset
-
-The demo uses [Zenodo record 16780668](https://zenodo.org/records/16780668) (CC BY 4.0): real ultrasonic thickness readings from ballast tank locations over 11 annual survey campaigns.
-
-| Demo | Data |
-|---|---|
-| Explore a sample inspection | WBT-S6 tank subset: 420 readings, 40 CMLs (A1 to D10), every CML multi-campaign. Stored at `lib/demo/fixtures/zenodo-16780668-ut-register-subset.json` and mirrored as `public/sample-ut-register-subset.csv` |
-| Load full register | The untouched register: 4,912 readings across 12 tank locations, at `lib/demo/fixtures/zenodo-16780668-ut-register.json` |
-
-<details>
-<summary>How the subset is generated</summary>
-
-The subset is derived from the full register by tank-identity filtering only. It is never date-filtered, so per-CML campaign history stays intact.
-
-```bash
-node scripts/generate-demo-subset.mjs
-```
-
-Source attribution and the licence terms are in `lib/demo/ATTRIBUTION.md`.
-</details>
-
-### What the WBT-S6 fixture pins
-
-The fixture is treated as one component with exactly 420 historical readings and 40 unique CMLs. The CML summary layer exposes scan count, baseline, previous, latest and historical-minimum thickness, pressure and structural required thickness, validated short- and long-term rates, governing rate, remaining life, flags, disposition and source traceability. Tests pin the 19.85 mm required thickness, the 19.95 mm inclusive RE-CHECK ceiling, one register row per CML, and the four-level Top-10 ordering.
-
-## Limits
-
-FlawCheck is an NDT examination and reporting aid. It does not claim professional engineering certification, guaranteed code compliance, inspector replacement, PDF/UA conformance, API 570 interval approval, Fitness-for-Service approval or final continued-service authorization. NDT examination, API inspection and engineering or FFS decisions remain separate responsible roles. Confirm findings, calculations and disposition through the responsible inspector and the applicable procedures.
-
-## License
-
-[MIT](LICENSE).
+FlawCheck was built for the Nebius x NVIDIA Global AI Hackathon, Best Apps and Agents track. The application code uses the [MIT license](LICENSE). The bundled [report font](assets/report-fonts/README.md) uses the [SIL Open Font License](assets/report-fonts/OFL.txt).
