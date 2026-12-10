@@ -17,13 +17,19 @@ function publish(mode: AiMode, persistent: boolean) {
   for (const listener of listeners) listener();
 }
 
+function readStoredPreference(): AiPreference {
+  let next: AiPreference;
+  try {
+    next = { mode: window.localStorage.getItem(AI_PREFERENCE_STORAGE_KEY) === "off" ? "off" : "automatic", persistent: true };
+  } catch {
+    next = { mode: snapshot.mode === "unknown" ? "automatic" : snapshot.mode, persistent: false };
+  }
+  return next.mode === snapshot.mode && next.persistent === snapshot.persistent ? snapshot : next;
+}
+
 export function getAiPreference(): AiPreference {
   if (snapshot.mode === "unknown" && typeof window !== "undefined") {
-    try {
-      snapshot = { mode: window.localStorage.getItem(AI_PREFERENCE_STORAGE_KEY) === "off" ? "off" : "automatic", persistent: true };
-    } catch {
-      snapshot = { mode: "automatic", persistent: false };
-    }
+    snapshot = readStoredPreference();
   }
   return snapshot;
 }
@@ -44,6 +50,11 @@ function onStorage(event: StorageEvent) {
 }
 
 export function subscribeAiPreference(listener: () => void): () => void {
+  // Events were not observed while every consumer was unmounted. Reconcile
+  // before a returning provider can start work, preserving an unsaved choice.
+  if (!listening && !hasUnsavedChoice && typeof window !== "undefined") {
+    snapshot = readStoredPreference();
+  }
   getAiPreference();
   listeners.add(listener);
   if (!listening && typeof window !== "undefined") {

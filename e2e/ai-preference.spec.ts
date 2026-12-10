@@ -72,6 +72,27 @@ test("a second tab receives the remembered off choice", async ({ page, context }
   } finally { await other.close(); }
 });
 
+test("returning from an unmounted workspace honors another tab's off choice before evaluation", async ({ page, context }, info) => {
+  let generations = 0;
+  page.on("request", request => { if (request.url().includes("/api/reasoning/")) generations++; });
+  await page.goto("/spike");
+  await page.getByRole("link", { name: "Open inspection workspace", exact: true }).click();
+  await expect(preference(page)).toBeChecked();
+  await page.goBack();
+  await expect(page.getByRole("link", { name: "Open inspection workspace", exact: true })).toBeVisible();
+  const other = await context.newPage();
+  try {
+    await other.goto("/");
+    await preference(other).uncheck();
+    await page.goForward();
+    await expect(preference(page)).not.toBeChecked();
+    await openResults(page);
+    expect(generations).toBe(0);
+    await preference(page).scrollIntoViewIfNeeded();
+    await info.attach("off-after-return", { body: await page.screenshot(), contentType: "image/png" });
+  } finally { await other.close(); }
+});
+
 test("re-enable reuses completed extraction and keeps unopened reasoning idle", async ({ page }) => {
   let extracts = 0;
   let narratives = 0;
