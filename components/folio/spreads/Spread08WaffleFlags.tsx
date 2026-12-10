@@ -72,9 +72,11 @@ export function Spread08WaffleFlags({ data }: { data: WaffleAndFlagsData }) {
               </svg>
 
               <div className="waffle-rot-frame" aria-hidden="true">
-                <div className="rot-num-anchor">
-                  <span className="rot-num-text">{nonAcceptPct}%</span>
-                </div>
+                <svg className="waffle-numeral" viewBox="0 0 120 240" focusable="false">
+                  <text transform="translate(94 230) rotate(-90)" textLength="220" lengthAdjust="spacingAndGlyphs">
+                    {nonAcceptPct}%
+                  </text>
+                </svg>
               </div>
             </div>
 

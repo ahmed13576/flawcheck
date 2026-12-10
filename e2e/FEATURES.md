@@ -12,6 +12,7 @@ report export case.
 | --- | --- |
 | Four stage gates and primary sample | `workflow.spec.ts`: ingest, review, results, report; 420-reading verdict composition |
 | Ten spread destinations | Desktop 1440 links, 390 and 320 compact picker; focused destination after every navigation; J/K shortcuts |
+| Layout containment | Full Ingest subtitle fits at every width; 0%,99.5%,100% rotated waffle numerals stay inside their allocated graphic frame |
 | Search/filter/pagination | Empty search state, reset, Needs attention pressed state, page two |
 | Column mapping and units | Required mapping gates evaluation; CSV unit declaration, round-trip mm/in/mils metadata precision |
 | PT/MT review | Empty, fractional count, missing/cleared spacing gate; assessed rounded shape and suspected crack review in results/report |

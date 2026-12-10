@@ -1,11 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { test, expect, button, field, sample, sign, accessibility } from "./fixtures";
+import { test, expect, button, field, sample, sign, accessibility, header, upload, metadata, evaluate } from "./fixtures";
 
 test("four stages, ten spreads and keyboard focus at desktop, 390 and 320 px", async ({ page }, info) => {
   await page.goto("/");
   for (const name of ["02 Review", "03 Results", "04 Report"]) await expect(button(page, name)).toBeDisabled();
   await accessibility(page, info, "ingest");
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const title = page.locator(".logotype--hero .logotype-title");
+    const box = await title.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    expect(await title.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await button(page, "Explore a sample inspection").click();
   await expect(page.getByRole("heading", { name: "Review your inspection setup.", exact: true })).toBeVisible();
   await expect(page.getByText("420 readings parsed", { exact: true })).toBeVisible();
@@ -122,6 +131,30 @@ test("the hosted badge leaves Review actions clickable at the top and end of the
   await run.click();
   await expect(page.locator("#spread-01")).toBeVisible();
 });
+
+for (const [percentage, rows] of [[0, 1], [99.5, 200], [100, 1]]) {
+test(`waffle ${percentage}% stays inside its graphic frame at every viewport`, async ({ page }, info) => {
+  await page.goto("/");
+  const csv = header + Array.from({ length: rows }, (_, index) =>
+    `POINT-${index},Synthetic visual point,${index},${percentage === 0 || (percentage === 99.5 && index === rows - 1) ? 12 : 1},2024-01-01`).join("\n") + "\n";
+  await upload(page, csv);
+  await metadata(page);
+  await evaluate(page);
+  const frame = page.locator("#spread-08 .waffle-rot-frame");
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await frame.scrollIntoViewIfNeeded();
+    const outer = await frame.boundingBox();
+    const numeral = await frame.getByText(`${percentage}%`, { exact: true }).boundingBox();
+    expect(numeral).not.toBeNull();
+    expect(numeral!.x).toBeGreaterThanOrEqual(outer!.x - 1);
+    expect(numeral!.y).toBeGreaterThanOrEqual(outer!.y - 1);
+    expect(numeral!.x + numeral!.width).toBeLessThanOrEqual(outer!.x + outer!.width + 1);
+    expect(numeral!.y + numeral!.height).toBeLessThanOrEqual(outer!.y + outer!.height + 1);
+    await info.attach(`waffle-${percentage}-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+});
+}
 
 test("canonical CSV, signed report CSV and PDF retain report content and direct report snapshot", async ({ page }, info) => {
   await sample(page);

@@ -472,6 +472,11 @@
   font-size: 20px;
   color: var(--ink);
 }
+.logotype--hero .logotype-title {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.2;
+}
 .logotype--band {
   font-size: 12px;
   color: var(--white);
@@ -1571,6 +1576,18 @@
   height: clamp(180px, 24vw, 240px);
   width: 100%;
   min-width: 120px;
+}
+.waffle-numeral {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.waffle-numeral text {
+  font-family: var(--font-sans);
+  font-size: 88px;
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  fill: var(--ink);
 }
 
 /* Inputs & Controls */
