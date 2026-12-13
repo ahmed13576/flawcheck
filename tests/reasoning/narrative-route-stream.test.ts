@@ -155,6 +155,20 @@ afterEach(() => {
 });
 
 describe("POST /api/reasoning/narrative — enabled path", () => {
+  it.each([
+    "Most inspected locations met acceptance criteria. ", "A majority passed. ", "The register passed overall. ",
+    "All points passed", "All pass.", "None require re-check.", "No failures were recorded.",
+    "The entire batch passed.", "A small subset failed.", "Every measurement satisfies the requirement.",
+    "Multiple readings were within tolerance.", "Numerous measurements were satisfactory.", "Tw\u200bo passed.",
+  ])(
+    "withholds aggregate claims even across chunks or in a final fragment: %s", async claim => {
+      scriptedChunks = [claim.slice(0, 3), claim.slice(3), "\nVerdict: ACCEPT."].map(content => ({ choices: [{ delta: { content } }] }));
+      const frames = await framesOf(await post(cmlBody()));
+      expect(frames).toContainEqual(expect.objectContaining({ type: "rejected", reason: "numeric_lint" }));
+      expect(frames.filter(f => f?.type === "delta")).toEqual([]);
+    },
+  );
+
   it("serves the computed explanation without a provider call when history has no validated rate", async () => {
     const frames = await framesOf(await post(cmlBody({ reading: { ...READING, crGoverningMmYr: 0, flags: ["insufficient_history"] } })));
     expect(frames).toContainEqual(expect.objectContaining({ type: "fallback", reason: "insufficient_history" }));

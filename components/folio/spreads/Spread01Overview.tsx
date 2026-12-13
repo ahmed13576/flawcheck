@@ -71,6 +71,7 @@ function UnitMatrixTable({ entries }: { entries: UnitMatrixEntry[] }) {
 
 export function Spread01Overview({
   metrics,
+  componentsKnown,
   entries,
   sourceFilename,
   demoScope,
@@ -78,6 +79,7 @@ export function Spread01Overview({
   onSelectCml,
 }: {
   metrics: FolioHeroMetrics;
+  componentsKnown: boolean;
   entries: UnitMatrixEntry[];
   sourceFilename: string;
   demoScope: "subset" | "full" | null;
@@ -136,8 +138,8 @@ export function Spread01Overview({
               <span className="logotype-year num">01</span>
             </span>
             <span className="mono-meta">
-              Source: {sourceFilename || "Evaluated register"} · {metrics.cmlCount} CMLs across{" "}
-              {metrics.locationsCount} {metrics.locationsCount === 1 ? "component" : "components"}
+              Source: {sourceFilename || "Evaluated register"} · {metrics.cmlCount} {metrics.cmlCount === 1 ? "CML" : "CMLs"}
+              {componentsKnown ? ` across ${metrics.locationsCount} ${metrics.locationsCount === 1 ? "component" : "components"}` : " · Component count unavailable"}
             </span>
           </div>
 
@@ -149,13 +151,14 @@ export function Spread01Overview({
             <p className="lede">
               Deterministic ASME B31.3, API 570, and API 574 evaluation across{" "}
               <span className="num font-medium">{metrics.totalReadings.toLocaleString("en-US")}</span>{" "}
-              ultrasonic thickness readings. Select any CML unit cell to cross-highlight its records
-              in the register below.
+              ultrasonic thickness {metrics.totalReadings === 1 ? "reading" : "readings"}. Select a square to find that inspection point in the register.
             </p>
             <div className="body-cols">
               <p>
-                Every thickness, required retirement limit, corrosion rate, and remaining life value
-                on this canvas comes verbatim from the verified calculation engine.
+                Of {metrics.cmlCount.toLocaleString("en-US")} inspection {metrics.cmlCount === 1 ? "point" : "points"},{" "}
+                <strong className="num">{metrics.pointCounts.accept.toLocaleString("en-US")}</strong> passed,{" "}
+                <strong className="num">{metrics.pointCounts.reCheck.toLocaleString("en-US")}</strong> needed a re-check and{" "}
+                <strong className="num">{metrics.pointCounts.fail.toLocaleString("en-US")}</strong> failed.
               </p>
               <p>
                 Governing critical location:{" "}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PtmIndicationResult, ReadingResult } from "@/lib/ingest/session";
 import { buildNarrativeContext } from "@/lib/reasoning/narrative-context";
-import { buildNarrativeUserPrompt, EXTRACTION_SCHEMA_HINT } from "@/lib/reasoning/prompts";
+import { buildExtractionUserPrompt, buildNarrativeUserPrompt, EXTRACTION_SCHEMA_HINT } from "@/lib/reasoning/prompts";
 import { ExtractionResultSchema, type MetadataSlice } from "@/lib/reasoning/schemas";
 
 const reading: ReadingResult = {
@@ -84,7 +84,7 @@ describe("qualitative narrative context", () => {
   it("retains qualitative context and omits extracted quantities and identifiers", () => {
     const context = buildNarrativeContext({ kind: "cml", reading, metadata, extraction: {
       componentContext: { serviceDescription: "Cooling water line" },
-      notableFacts: ["Coating intact", "Line A1"],
+      notableFacts: ["Coating intact", "Line A1", "Most inspected locations met acceptance criteria"],
       ptmtNotesSummary: { relevant: true, points: ["Surface cleaned", "Two indications"] },
       cautions: ["No service-change record", "Watch for 12 mm wall loss"],
     } });
@@ -119,6 +119,15 @@ describe("qualitative narrative context", () => {
 });
 
 describe("extraction schema hint", () => {
+  it.each([["in", 1], ["mils", 1000]] as const)("converts %s dimensions to the declared prompt units", (metadataUnit, value) => {
+    const prompt = buildExtractionUserPrompt({
+      ...metadata, metadataUnit, od: value, tNominal: value, fca: value, tStructural: value, gaugeUncertainty: value,
+    }, "", []);
+    for (const key of ["od_mm", "t_nominal_mm", "fca_mm", "t_structural_min_mm", "gauge_uncertainty_mm"]) {
+      expect(prompt).toContain(`"${key}": 25.4`);
+    }
+  });
+
   it("mentions all top-level and nested extraction fields", () => {
     const schema = ExtractionResultSchema.shape;
     const shapes = [schema, schema.componentContext.shape, schema.ptmtNotesSummary.unwrap().shape];

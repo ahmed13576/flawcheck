@@ -31,7 +31,6 @@ import {
 import type { ExtractionResult } from "@/lib/reasoning/schemas";
 import type {
   EvaluationInput,
-  EvaluationResults,
   ComponentMetadata,
   PtmIndication,
   ParsedRow,
@@ -191,7 +190,6 @@ export function __getReasoningEvaluationCacheSizeForTests(): number {
 }
 
 export interface ReasoningProviderProps {
-  results: EvaluationResults;
   metadata: ComponentMetadata;
   notes: string;
   indications: PtmIndication[];
@@ -204,7 +202,6 @@ export interface ReasoningProviderProps {
 }
 
 export function ReasoningProvider({
-  results,
   metadata,
   notes,
   indications,
@@ -254,18 +251,9 @@ export function ReasoningProvider({
     // A failed request is retried on remount, never in an effect loop.
     if (session.extraction.state === "failed" && attempted.current === preference) return;
     attempted.current = preference;
-    const dates = results.readings.map((r) => r.date).sort();
-    const digest = {
-      total: results.summary.total,
-      locations: results.summary.locations,
-      accept: results.summary.accept,
-      reCheck: results.summary.reCheck,
-      fail: results.summary.fail,
-      dateRange: dates.length > 0 ? { from: dates[0], to: dates[dates.length - 1] } : null,
-      units: { csvThickness: units.csvThickness, metadata: units.metadata },
-    };
+    // Reading totals and point dispositions stay in the computed summary.
     startSessionExtraction(session, {
-      metadata: { ...metadata, metadataUnit: units.metadata }, notes, indications, populationDigest: digest,
+      metadata: { ...metadata, metadataUnit: units.metadata }, notes, indications,
     });
     // Extraction inputs are frozen by evaluatedAt; preference changes may restart cancelled work.
     // eslint-disable-next-line react-hooks/exhaustive-deps

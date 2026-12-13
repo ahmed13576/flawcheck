@@ -12,6 +12,7 @@
  * (formatFixed: null/non-finite renders "—" — never Infinity/NaN). Verdict
  * TEXT reuses the repo's ACCEPT/RE-CHECK/FAIL strings via verdictLabel().
  */
+import { publisherSources } from "@/lib/tavily/publishers";
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { CRACK_SUSPECT_REVIEW_COPY, formatFixed, formatFlagLabel, formatIndicationMorphology } from "@/lib/wizard/format";
@@ -78,6 +79,7 @@ export function ReportDocument({
   onSignOffChange,
   audit = null,
   codeEditionSources = null,
+  sourcesPending = false,
   onDownloadPdf,
   onDownloadCsv,
   onPrint,
@@ -97,8 +99,8 @@ export function ReportDocument({
   signOff?: ReportSignOff | null;
   onSignOffChange?: (next: ReportSignOff) => void;
   audit?: ReportAudit | null;
-  /** PLAT-03: Tavily post-acceptance code-edition sources (null → no block). */
-  codeEditionSources?: Array<{ title: string; url: string }> | null;
+  codeEditionSources?: unknown;
+  sourcesPending?: boolean;
   onDownloadPdf?: () => void;
   onDownloadCsv?: () => void;
   onPrint?: () => void;
@@ -111,6 +113,7 @@ export function ReportDocument({
   /** "print" omits the preview banner + action footer (browser supplies chrome). */
   variant?: "preview" | "print";
 }) {
+  const sources = publisherSources(snapshot.metadata.designCode, codeEditionSources);
   const generated = dateOnly(generatedAt ?? new Date().toISOString());
   const gateOpen = exportEnabled && isSignOffComplete(signOff);
   const signOffName = signOff?.name ?? "";
@@ -535,27 +538,34 @@ export function ReportDocument({
               {`${step.step}: ${step.model ?? "\u2014"} \u00b7 tokens ${step.promptTokens ?? "\u2014"}/${step.completionTokens ?? "\u2014"} \u00b7 ${step.latencyMs === null ? "\u2014" : `${(step.latencyMs / 1000).toFixed(1)} s`}`}
             </p>
           ))}
-          {codeEditionSources && codeEditionSources.length > 0 ? (
-            <div className="mt-2 flex flex-col gap-1.5">
-              <p className="font-mono text-[10px] uppercase tracking-wide">
-                Code edition sources (post-acceptance lookup)
-              </p>
-              <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-                {codeEditionSources.map((source) => (
-                  <li key={source.url}>
-                    <a
-                      href={source.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-primary underline underline-offset-2"
-                    >
-                      {source.title}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          <div role="status" className="mt-2 flex flex-col gap-1.5 text-sm">
+            <p className="font-mono text-[10px] uppercase tracking-wide">
+              Code edition sources (post-acceptance lookup)
+            </p>
+            {sourcesPending ? (
+              <p>Checking for publisher links…</p>
+            ) : sources.length ? (
+              <>
+                <p>Confirm the applicable edition and errata with the publisher. These links do not verify either.</p>
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+                  {sources.map((source) => (
+                    <li key={source.url}>
+                      <a
+                        href={source.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="break-words text-primary underline underline-offset-2"
+                      >
+                        {source.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>Official publisher links unavailable. Check the applicable edition and errata directly with the publisher.</p>
+            )}
+          </div>
         </section>
 
         <footer className="border-t border-border pt-4 font-mono text-xs leading-5 text-muted-foreground">

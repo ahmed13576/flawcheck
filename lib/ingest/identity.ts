@@ -1,6 +1,11 @@
 import { normalizeHeader } from "./map";
 import type { ParsedRow, TargetField } from "./session";
 
+/** Missing component names fall back to reading IDs for grouping only. */
+export function hasComponentNames(rows: ParsedRow[], header: string | null): boolean {
+  return !!header && rows.length > 0 && rows.every(row => !!row.cells[header]?.trim());
+}
+
 /** Same supported grid header and raw identity used by grouping and guards.
  * Do not trim/rename data silently: ambiguous identities must be corrected. */
 export function detectGridPositionColumn(rows: ParsedRow[]): string | null {

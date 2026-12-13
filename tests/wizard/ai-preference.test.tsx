@@ -39,10 +39,6 @@ it("keeps an explicit off effective when storage throws", () => {
 
 it("keeps extraction off across queued storage events after a failed write", async () => {
   const session = createInitialSession();
-  const results = {
-    readings: [], indications: [], citationsUsed: [],
-    summary: { total: 0, locations: 0, accept: 0, reCheck: 0, fail: 0 },
-  };
   const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ disabled: true }));
   const root = createRoot(document.createElement("div"));
   const queuedClear = new StorageEvent("storage", { key: null, storageArea: localStorage });
@@ -55,7 +51,7 @@ it("keeps extraction off across queued storage events after a failed write", asy
   env.IS_REACT_ACT_ENVIRONMENT = true;
   try {
     await act(async () => { root.render(
-      <ReasoningProvider {...session} {...session.ptmt} results={results} evaluatedAt="test-unsaved-off">{null}</ReasoningProvider>,
+      <ReasoningProvider {...session} {...session.ptmt} evaluatedAt="test-unsaved-off">{null}</ReasoningProvider>,
     ); });
     expect(fetchSpy).not.toHaveBeenCalled();
     await act(async () => {
@@ -121,10 +117,6 @@ it.each(["off", "automatic"] as const)("preserves an unsaved %s choice after a s
 
 it("resolves a missed Off update before a remounted provider can extract", async () => {
   const session = createInitialSession();
-  const results = {
-    readings: [], indications: [], citationsUsed: [],
-    summary: { total: 0, locations: 0, accept: 0, reCheck: 0, fail: 0 },
-  };
   subscribeAiPreference(() => {})();
   localStorage.setItem(AI_PREFERENCE_STORAGE_KEY, "off");
   window.dispatchEvent(new StorageEvent("storage", { key: AI_PREFERENCE_STORAGE_KEY, newValue: "off", storageArea: localStorage }));
@@ -134,7 +126,7 @@ it("resolves a missed Off update before a remounted provider can extract", async
   env.IS_REACT_ACT_ENVIRONMENT = true;
   try {
     await act(async () => { root.render(
-      <ReasoningProvider {...session} {...session.ptmt} results={results} evaluatedAt="test-missed-off">{null}</ReasoningProvider>,
+      <ReasoningProvider {...session} {...session.ptmt} evaluatedAt="test-missed-off">{null}</ReasoningProvider>,
     ); });
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(getAiPreference().mode).toBe("off");

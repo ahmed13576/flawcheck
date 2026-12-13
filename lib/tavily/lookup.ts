@@ -7,24 +7,14 @@
  */
 import { isPlaceholderEnv } from "@/lib/reasoning/schemas";
 import { readJsonBody } from "@/lib/api/request-body";
-import { z } from "zod";
+import { MAX_RESULTS, publisherFor, publisherSources, type TavilyResult } from "./publishers";
+export type { TavilyResult } from "./publishers";
 
 const TAVILY_BASE = "https://api.tavily.com";
 const CACHE_TTL_MS = 10 * 60_000;
 const CACHE_MAX_ENTRIES = 128;
 const REQUEST_TIMEOUT_MS = 3000;
 const RESPONSE_MAX_BYTES = 256 * 1024;
-const MAX_RESULTS = 3;
-const sourceSchema = z.object({
-  title: z.string().max(512).trim().min(1),
-  url: z.string().max(2048).trim().pipe(z.url({ protocol: /^https?$/, normalize: true }).max(2048)),
-});
-
-export interface TavilyResult {
-  title: string;
-  url: string;
-}
-
 export interface TavilyLookupResult {
   results: TavilyResult[] | null;
   cached: boolean;
@@ -38,7 +28,7 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<TavilyLookupResult>>();
 
-async function fetchQuery(query: string, apiKey: string): Promise<TavilyLookupResult> {
+async function fetchQuery(query: string, apiKey: string, designCode: string, domain: string): Promise<TavilyLookupResult> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -50,6 +40,7 @@ async function fetchQuery(query: string, apiKey: string): Promise<TavilyLookupRe
       },
       body: JSON.stringify({
         query,
+        include_domains: [domain],
         search_depth: "basic",
         max_results: MAX_RESULTS,
       }),
@@ -63,11 +54,7 @@ async function fetchQuery(query: string, apiKey: string): Promise<TavilyLookupRe
     if (!json || typeof json !== "object" || !("results" in json) || !Array.isArray(json.results)) {
       return { results: null, cached: false };
     }
-    const results: TavilyResult[] = [];
-    for (const source of json.results.slice(0, MAX_RESULTS)) {
-      const parsed = sourceSchema.safeParse(source);
-      if (parsed.success) results.push(parsed.data);
-    }
+    const results = publisherSources(designCode, json.results);
     // Only an actual empty search is a cacheable miss; malformed data can recover on retry.
     if (json.results.length > 0 && !results.length) return { results: null, cached: false };
     const result: TavilyLookupResult = {
@@ -92,7 +79,9 @@ export async function tavilyCodeEditionLookup(designCode: string): Promise<Tavil
   if (!apiKey || isPlaceholderEnv(apiKey)) return { results: null, cached: false };
 
   const normalizedCode = designCode.trim().replace(/\s+/g, " ").toLowerCase();
-  const query = `${normalizedCode} latest edition errata thickness evaluation requirements`;
+  const publisher = publisherFor(normalizedCode);
+  if (!publisher) return { results: null, cached: false };
+  const query = `${normalizedCode} official standard edition errata`;
   const entry = cache.get(query);
   if (entry && entry.expiresAt > Date.now()) {
     return { results: entry.results, cached: true };
@@ -102,7 +91,7 @@ export async function tavilyCodeEditionLookup(designCode: string): Promise<Tavil
   const pending = inFlight.get(query);
   if (pending) return pending;
 
-  const request = fetchQuery(query, apiKey);
+  const request = fetchQuery(query, apiKey, normalizedCode, publisher.domain);
   inFlight.set(query, request);
   try {
     return await request;

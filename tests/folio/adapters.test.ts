@@ -45,6 +45,21 @@ describe("Folio adapters — engine parity", () => {
     expect(metrics.acceptCount).toBe(4);
     expect(metrics.reCheckCount).toBe(71);
     expect(metrics.failCount).toBe(345);
+    expect(metrics.pointCounts).toEqual({ accept: 0, reCheck: 0, fail: 40 });
+  });
+
+  it("counts each point once using historical minimum even when its latest reading passes", () => {
+    const { session, results } = evaluatedDemo();
+    const readings = [1, 12, 10, 11].map((tActualMm, index) => ({
+      ...results.readings[0], location: "Pipe", cml: index === 3 ? "Pipe / B" : "Pipe / A",
+      date: `${2020 + index}-01-01`, tActualMm, tRequiredMm: 2, flags: [],
+      verdict: tActualMm < 2 ? "reject" as const : "accept" as const,
+    }));
+    const summary = { total: 4, locations: 1, accept: 3, reCheck: 0, fail: 1 };
+    expect(buildHeroMetrics({ ...results, summary, readings }, session.metadata)).toMatchObject({
+      totalReadings: 4, locationsCount: 1, acceptCount: 3, failCount: 1,
+      cmlCount: 2, pointCounts: { accept: 1, fail: 1, reCheck: 0 },
+    });
   });
 
   it("unit matrix t-required matches the governing demo wall", () => {

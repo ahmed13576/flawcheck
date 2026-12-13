@@ -9,6 +9,7 @@ import { FileText, Search } from "lucide-react";
 import { FolioCsvExport } from "@/components/folio/FolioCsvExport";
 import { useWizard } from "@/components/wizard/wizard-context";
 import { cmlIdentity } from "@/lib/analytics/adapters";
+import { hasComponentNames } from "@/lib/ingest/identity";
 import { toMm } from "@/lib/calc/units";
 import { unchangedWizardDemoScope } from "@/lib/wizard/reducer";
 import { ReasoningProvider, useReasoning } from "@/components/wizard/reasoning-context";
@@ -190,6 +191,10 @@ export function StageResultsFolio({
 }) {
   const { state, dispatch } = useWizard();
   const results = state.results;
+  const componentsKnown = useMemo(
+    () => hasComponentNames(state.rows, state.mapping.tank),
+    [state.rows, state.mapping.tank],
+  );
   const metadataUnit = state.units.metadata;
   const gaugeUncertaintyMm = toMm(state.metadata.gaugeUncertainty, metadataUnit);
   const [selectedCmlId, setSelectedCmlId] = useState<string | null>(null);
@@ -319,7 +324,6 @@ export function StageResultsFolio({
   return (
     <ReasoningProvider
       key={state.ui.evaluatedAt ?? "none"}
-      results={results}
       metadata={state.metadata}
       notes={state.ptmt.notes}
       indications={results.indications}
@@ -338,6 +342,7 @@ export function StageResultsFolio({
       {/* Spreads 01..09 */}
       <Spread01Overview
         metrics={metrics}
+        componentsKnown={componentsKnown}
         entries={unitEntries}
         sourceFilename={state.source.filename}
         demoScope={state.ui.demoScope}
@@ -413,7 +418,7 @@ export function StageResultsFolio({
           {unchangedWizardDemoScope(state) === "full" && <p role="note" className="border-2 border-[var(--vermilion-ink)] p-4 text-sm">{FROZEN_FULL_BENCHMARK_COPY}</p>}
           <p className="border border-[var(--rule)] p-3 text-sm">{ASSESSMENT_SCOPE_COPY} {UNKNOWN_RATE_COPY} The canonical CSV does not carry sign-off. For zero values in its governing-rate column, check the history flags and the companion report.</p>
 
-          <SummaryStrip summary={results.summary} />
+          <SummaryStrip summary={results.summary} points={metrics.pointCounts} componentsKnown={componentsKnown} />
 
           <FindingsBrief summary={results.summary} readings={results.readings} />
 

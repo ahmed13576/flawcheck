@@ -18,6 +18,7 @@
 import { getClient } from "@/lib/llm/client";
 import { getExtractionModel } from "@/lib/llm/config";
 import { runValidatedCompletion } from "@/lib/llm/complete";
+import { qualitativeExtraction } from "@/lib/reasoning/narrative-context";
 import {
   EXTRACTION_SCHEMA_HINT,
   EXTRACTION_SYSTEM_PROMPT,
@@ -77,7 +78,6 @@ export async function POST(req: Request) {
         reqData.metadata,
         reqData.notes,
         reqData.indications,
-        reqData.populationDigest,
       ),
       schema: ExtractionResultSchema,
       schemaHint: EXTRACTION_SCHEMA_HINT,
@@ -97,7 +97,7 @@ export async function POST(req: Request) {
       signal: AbortSignal.any([req.signal, AbortSignal.timeout(60_000)]),
     });
     return Response.json({
-      extraction,
+      extraction: qualitativeExtraction(extraction),
       usage: {
         promptTokens: usage.v?.promptTokens ?? 0,
         completionTokens: usage.v?.completionTokens ?? 0,

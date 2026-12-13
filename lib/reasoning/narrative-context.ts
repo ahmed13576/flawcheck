@@ -33,6 +33,21 @@ export function isQualitativeNarrativeText(text: string): boolean {
   return !/\p{N}/u.test(text) && narrativeQuantityConsistency(text, NO_QUANTITIES, true);
 }
 
+/** Apply the same scope to new extractions and packs from older clients. */
+export function qualitativeExtraction(pack: ExtractionResult): ExtractionResult {
+  const service = pack.componentContext.serviceDescription;
+  const summary = pack.ptmtNotesSummary;
+  const points = summary?.points.filter(isQualitativeNarrativeText);
+  return {
+    componentContext: {
+      serviceDescription: isQualitativeNarrativeText(service) ? service : "Service not specified",
+    },
+    notableFacts: pack.notableFacts.filter(isQualitativeNarrativeText),
+    ptmtNotesSummary: summary && points?.length ? { relevant: summary.relevant, points } : null,
+    cautions: pack.cautions.filter(isQualitativeNarrativeText),
+  };
+}
+
 /** Supply the draft with classifications and context it can safely discuss. */
 export function buildNarrativeContext(input: NarrativeContextInput): NarrativeContext {
   if (input.kind === "ptmt") {
@@ -50,15 +65,14 @@ export function buildNarrativeContext(input: NarrativeContextInput): NarrativeCo
     };
   }
 
-  const { reading, metadata, extraction } = input;
+  const { reading, metadata } = input;
+  const extraction = input.extraction && qualitativeExtraction(input.extraction);
   const uncertainty = toMm(metadata.gaugeUncertainty, metadata.metadataUnit);
   const band = verdictBand(reading.tActualMm, reading.tRequiredMm, uncertainty);
   const requirements = [
     ...(reading.tRequiredMm === reading.tPressureMm ? ["pressure design thickness"] : []),
     ...(reading.tRequiredMm === reading.tStructuralMm ? ["structural minimum thickness"] : []),
   ];
-  const service = extraction?.componentContext.serviceDescription;
-  const surfaceNotes = extraction?.ptmtNotesSummary;
 
   return {
     payload: JSON.stringify({
@@ -71,10 +85,10 @@ export function buildNarrativeContext(input: NarrativeContextInput): NarrativeCo
         quality_flags: reading.flags,
       },
       evaluation_context: extraction ? {
-        service_description: service && isQualitativeNarrativeText(service) ? service : undefined,
-        notable_facts: extraction.notableFacts.filter(isQualitativeNarrativeText),
-        surface_inspection_notes: surfaceNotes?.points.filter(isQualitativeNarrativeText),
-        cautions: extraction.cautions.filter(isQualitativeNarrativeText),
+        service_description: extraction.componentContext.serviceDescription,
+        notable_facts: extraction.notableFacts,
+        surface_inspection_notes: extraction.ptmtNotesSummary?.points,
+        cautions: extraction.cautions,
       } : undefined,
     }),
     allowedCitationIds: reading.citations.filter((id) => KNOWN_CITATIONS.has(id)),

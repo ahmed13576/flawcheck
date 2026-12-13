@@ -99,6 +99,27 @@ function parseJson(res: Response) {
 }
 
 describe("POST /api/reasoning/extract", () => {
+  it.each([true, false])("keeps totals out of extraction and removes population claims (legacy digest %s)", async legacy => {
+    const output = {
+      ...VALID_EXTRACTION,
+      componentContext: { serviceDescription: "Most inspected locations met acceptance criteria" },
+      notableFacts: ["Coating intact.", "Inspection population covers a single general location", "Most inspected locations met acceptance criteria"],
+      ptmtNotesSummary: { relevant: true, points: ["Every point passed."] },
+      cautions: ["The majority failed.", "Review the joint."],
+    };
+    scripted = [{ choices: [{ message: { content: JSON.stringify(output) } }] }];
+    const req = body({ populationDigest: legacy ? DIGEST : undefined });
+    const response = await POST(new Request("http://localhost/api/reasoning/extract", { method: "POST", body: JSON.stringify(req) }));
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(fakeClient.chat.completions.create.mock.calls)).not.toMatch(/population_digest|2025-01-01|"reCheck"/);
+    expect((await response.json()).extraction).toEqual({
+      componentContext: { serviceDescription: "Service not specified" },
+      notableFacts: ["Coating intact."],
+      ptmtNotesSummary: null,
+      cautions: ["Review the joint."],
+    });
+  });
+
   it("returns 200 with extraction + real usage on first-pass valid JSON", async () => {
     scripted = [
       {

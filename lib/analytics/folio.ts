@@ -1,4 +1,4 @@
-import { buildCmlSummaries, topCriticalCmls, type CmlSummaryRow } from "@/lib/calc/cml-summary";
+import { buildCmlSummaries, cmlCounts, topCriticalCmls, type CmlSummaryRow } from "@/lib/calc/cml-summary";
 import { roundTo } from "@/lib/calc/round";
 import { toMm, type Unit } from "@/lib/calc/units";
 import {
@@ -27,6 +27,7 @@ export interface FolioHeroMetrics {
   totalReadings: number;
   locationsCount: number;
   cmlCount: number;
+  pointCounts: ReturnType<typeof cmlCounts>;
   acceptCount: number;
   reCheckCount: number;
   failCount: number;
@@ -84,6 +85,7 @@ export function buildHeroMetrics(
     totalReadings: results.summary.total,
     locationsCount: results.summary.locations,
     cmlCount: summaries.length,
+    pointCounts: cmlCounts(summaries),
     acceptCount,
     reCheckCount: results.summary.reCheck,
     failCount: results.summary.fail,
@@ -492,15 +494,7 @@ export function buildWaffleAndFlags(
   const summaries = buildCmlSummaries(readings, gaugeUncertaintyMm);
   const totalCmls = summaries.length;
 
-  let nominalCount = 0;
-  let recheckCount = 0;
-  let failCount = 0;
-
-  for (const s of summaries) {
-    if (s.disposition === "reject") failCount += 1;
-    else if (s.disposition === "re_check") recheckCount += 1;
-    else nominalCount += 1;
-  }
+  const { accept: nominalCount, reCheck: recheckCount, fail: failCount } = cmlCounts(summaries);
 
   // Build 100 waffle cells matching exact proportions (largest-remainder rounding)
   const rawShares: Array<{ id: "nominal" | "recheck" | "fail"; count: number }> = [

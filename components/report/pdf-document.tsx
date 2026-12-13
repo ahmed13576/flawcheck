@@ -44,7 +44,7 @@ import { buildLimitingSeries } from "@/lib/analytics/adapters";
 import { PdfFanPlot } from "@/components/report/pdf-fan-plot";
 import { PdfHeatmap } from "@/components/report/pdf-heatmap";
 import { PdfSignOff } from "@/components/report/pdf-sign-off";
-import { buildCmlSummaries, topCriticalCmls, type CmlSummaryRow } from "@/lib/calc/cml-summary";
+import { buildCmlSummaries, cmlCounts, topCriticalCmls } from "@/lib/calc/cml-summary";
 import { toMm } from "@/lib/calc/units";
 import { roundTo } from "@/lib/calc/round";
 import { PDF_BODY_FONTS, PDF_MONO_FONTS } from "@/lib/report/pdf-fonts";
@@ -119,14 +119,6 @@ export function getGoverningPdfReadings(readings: ReadingResult[], limit = 100) 
     governingReadings: getTop10Worst(readings).slice(0, limit),
     isFiltered: readings.length > limit,
     totalCount: readings.length,
-  };
-}
-
-function cmlCounts(rows: CmlSummaryRow[]) {
-  return {
-    accept: rows.filter((r) => r.disposition === "accept").length,
-    reCheck: rows.filter((r) => r.disposition === "re_check").length,
-    fail: rows.filter((r) => r.disposition === "reject").length,
   };
 }
 

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { tokenize } from "@/lib/ingest/csv";
 import { buildParsedRows } from "@/lib/ingest/validate";
 import { groupByCml } from "@/lib/ingest/group";
+import { hasComponentNames } from "@/lib/ingest/identity";
 import { daysToYears, parseIsoUtc } from "@/lib/calc/dates";
 import { toMm } from "@/lib/calc/units";
 import type { EvaluationInput, ParsedRow, TargetField } from "@/lib/ingest/session";
@@ -23,6 +24,12 @@ function rowsFrom(csv: string): ParsedRow[] {
 }
 
 describe("group — R6 long-format campaign history", () => {
+  it("does not treat fallback reading IDs as known component names", () => {
+    const rows = rowsFrom("Reading_ID,Tank\nA,Pipe\nB,  \n");
+    expect(hasComponentNames(rows, null)).toBe(false);
+    expect(hasComponentNames(rows, "Tank")).toBe(false);
+    expect(hasComponentNames(rows.slice(0, 1), "Tank")).toBe(true);
+  });
   const csv = [
     "Reading_ID,Tank,Grid_Position,Original_Scantling_mm,Measured_Thickness_mm,Measurement_Date",
     "R-2023,A01,N-3,20,9.8,2023-01-15",

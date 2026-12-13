@@ -47,14 +47,25 @@ export function numericConsistency(text: string, allowed: Set<number>): boolean 
   return literals.every((l) => allowed.has(round6(parseFloat(l))));
 }
 
+// The draft concerns a single reading or indication. Keep population claims
+// out of extraction, streamed sentences and the final draft. A conservative
+// language check supplements the removal of aggregate data from both prompts.
+function mentionsPopulation(prose: string): boolean {
+  const groups = /\b(?:populations?|register|dataset|batch|subset|majority|minority|proportion|percentage|percent|prevalence|locations|points|cmls|components|sites|samples|failures|passes|readings|measurements)\b/i;
+  const comparisons = /\b(?:predominantly|mostly|most(?!\s+recent\b)|many|several|few|both|neither|overall|collectively|universally|all|each|every|none|some|multiple|numerous)\b/i;
+  const counts = /\b(?:across|any|single|no)\s+(?:[a-z-]+\s+){0,3}(?:location|point|cml|component|reading|measurement|site|sample)\b/i;
+  return groups.test(prose) || comparisons.test(prose) || counts.test(prose);
+}
+
 /** Conservative qualitative-output policy, shared by the sentence and final
  * gates. Word-form quantities also fall back; this is not semantic proof of
  * every interpretation, and may reject an otherwise harmless use of "one". */
 export function narrativeQuantityConsistency(text: string, allowed: Set<number>, qualitativeOnly = false): boolean {
   if (!numericConsistency(text, allowed)) return false;
   if (!qualitativeOnly) return true;
-  const prose = text.replace(CITE_TOKEN, " ").replace(DESIGNATORS, " ");
-  if (/\p{N}/u.test(prose)) return false; // Includes Unicode digits and fraction glyphs.
+  const prose = text.replace(CITE_TOKEN, " ").replace(DESIGNATORS, " ")
+    .normalize("NFKC").replace(/\p{Cf}/gu, "");
+  if (/\p{N}/u.test(prose) || mentionsPopulation(prose)) return false;
   return !/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|half|halves|quarter|quarters|third|thirds|fourth|fourths|fifth|fifths|sixth|sixths|seventh|sevenths|eighth|eighths|ninth|ninths|tenth|tenths|dozen|dozens|score|scores|couple|couples)\b/i.test(prose);
 }
 

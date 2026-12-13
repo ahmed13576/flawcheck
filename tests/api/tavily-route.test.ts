@@ -2,8 +2,7 @@
  * PLAT-03 route test — GET /api/tavily (final milestone review wiring):
  * 400 on missing/oversized params, `{ results: null }` when no TAVILY_API_KEY
  * is configured (degrade, never block), results + cached=false on a mocked
- * upstream success, and cached=true on the second call with the same
- * evaluatedAt (the lookup's per-evaluation cache).
+ * upstream success, and cached=true on a repeated normalized code.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { GET } from "@/app/api/tavily/route";
@@ -40,7 +39,7 @@ describe("GET /api/tavily — post-acceptance code-edition lookup", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("returns up to 3 results on upstream success and caches by evaluatedAt", async () => {
+  it("returns and caches only the relevant publisher link", async () => {
     vi.stubEnv("TAVILY_API_KEY", "test-key");
     vi.stubGlobal(
       "fetch",
@@ -48,8 +47,8 @@ describe("GET /api/tavily — post-acceptance code-edition lookup", () => {
         new Response(
           JSON.stringify({
             results: [
-              { title: "ASME B31.3 editions", url: "https://example.com/b31-3" },
-              { title: "API 570 errata", url: "https://example.com/api-570" },
+              { title: "ASME B31.3 · www.asme.org", url: "https://www.asme.org/codes-standards/find-codes-standards/process-piping" },
+              { title: "API 570 errata", url: "https://www.api.org/standards/570" },
             ],
           }),
           { status: 200 },
@@ -60,16 +59,14 @@ describe("GET /api/tavily — post-acceptance code-edition lookup", () => {
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({
       results: [
-        { title: "ASME B31.3 editions", url: "https://example.com/b31-3" },
-        { title: "API 570 errata", url: "https://example.com/api-570" },
+        { title: "ASME B31.3 · www.asme.org", url: "https://www.asme.org/codes-standards/find-codes-standards/process-piping" },
       ],
       cached: false,
     });
     const second = await GET(getReq("ASME B31.3-2024", "2026-10-07T02:00:00Z"));
     expect(await second.json()).toEqual({
       results: [
-        { title: "ASME B31.3 editions", url: "https://example.com/b31-3" },
-        { title: "API 570 errata", url: "https://example.com/api-570" },
+        { title: "ASME B31.3 · www.asme.org", url: "https://www.asme.org/codes-standards/find-codes-standards/process-piping" },
       ],
       cached: true,
     });

@@ -55,6 +55,8 @@ import { CmlHeatmap } from "@/components/analytics/cml-heatmap";
 import { TrendCurve } from "@/components/analytics/trend-curve";
 import { MetricGauge } from "@/components/analytics/metric-gauge";
 import { toMm } from "@/lib/calc/units";
+import { buildCmlSummaries, cmlCounts } from "@/lib/calc/cml-summary";
+import { hasComponentNames } from "@/lib/ingest/identity";
 import {
   buildGoverningTrendPoints,
   buildLatestPerCml,
@@ -301,6 +303,10 @@ export function ScreenResultsContent({
   };
 
   const summary = results.summary;
+  const componentsKnown = useMemo(() => hasComponentNames(rows, mapping.tank), [rows, mapping.tank]);
+  const points = useMemo(() => cmlCounts(buildCmlSummaries(
+    results.readings, toMm(metadata.gaugeUncertainty, units.metadata),
+  )), [results.readings, metadata.gaugeUncertainty, units.metadata]);
   const TAB_IDLE =
     "rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground";
   const TAB_ACTIVE = "rounded-lg bg-secondary px-3 py-2 text-sm font-semibold";
@@ -309,7 +315,6 @@ export function ScreenResultsContent({
     <section aria-label="Screen 3 — Results">
       <ReasoningProvider
         key={evaluatedAt ?? "none"}
-        results={results}
         metadata={metadata}
         notes={notes}
         indications={indications}
@@ -327,7 +332,7 @@ export function ScreenResultsContent({
         <StatusRegion />
         <div key={evaluatedAt ?? "none"} className="flex flex-col gap-6">
           <PipelineGraph compact />
-          <SummaryStrip summary={summary} />
+          <SummaryStrip summary={summary} points={points} componentsKnown={componentsKnown} />
 
         {/* Hero card — copy strings from Screen 3.png; n is the REAL count. */}
         <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-8">
@@ -363,10 +368,10 @@ export function ScreenResultsContent({
 
         {/* KPI stat cards — real evaluation counts only (never mock numbers). */}
         <section aria-label="Finding metrics" className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <KpiCard label="Accepted" value={summary.accept} valueClass="text-green-400" />
-          <KpiCard label="Re-check" value={summary.reCheck} valueClass="text-amber-400" />
-          <KpiCard label="Fail" value={summary.fail} valueClass="text-red-400" />
-          <KpiCard label="Locations" value={summary.locations} />
+          <KpiCard label="Accepted readings" value={summary.accept} valueClass="text-green-400" />
+          <KpiCard label="Re-check readings" value={summary.reCheck} valueClass="text-amber-400" />
+          <KpiCard label="Failed readings" value={summary.fail} valueClass="text-red-400" />
+          <KpiCard label="Inspection points" value={points.accept + points.reCheck + points.fail} />
         </section>
 
         {/* Tabs + search + legend — LOCAL state only. */}

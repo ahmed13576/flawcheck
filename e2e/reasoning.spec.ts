@@ -1,9 +1,37 @@
-import { test, expect, button, upload, metadata, evaluate } from "./fixtures";
+import { test, expect, button, field, upload, metadata, evaluate } from "./fixtures";
 
 const model = "synthetic-offline-test-model";
 const usage = { promptTokens: 20, completionTokens: 12, latencyMs: 5, model };
 const pack = { componentContext: { serviceDescription: "Synthetic fixture only" }, notableFacts: [], ptmtNotesSummary: null, cautions: [] };
 const sse = (...frames: unknown[]) => frames.map(frame => `data: ${typeof frame === "string" ? frame : JSON.stringify(frame)}\n\n`).join("");
+
+test("computed counts distinguish readings from points and stay out of extraction", async ({ page }, info) => {
+  const extraction = page.waitForRequest(r => r.url().endsWith("/api/reasoning/extract"));
+  await page.route("**/api/reasoning/extract", route => route.fulfill({ json: { extraction: pack, usage } }));
+  await page.goto("/");
+  await upload(page);
+  await metadata(page);
+  await evaluate(page);
+  expect(Object.keys((await extraction).postDataJSON()).sort()).toEqual(["indications", "metadata", "notes"]);
+  const summary = page.getByRole("region", { name: "Computed inspection totals" });
+  await expect(summary).toContainText("1 component");
+  const readings = summary.getByRole("group", { name: "4 readings" });
+  const points = summary.getByRole("group", { name: "2 inspection points (CMLs)" });
+  await expect(readings).toContainText("3 ACCEPT");
+  await expect(readings).toContainText("1 FAIL");
+  await expect(points).toContainText("1 ACCEPT");
+  await expect(points).toContainText("1 FAIL");
+  await field(page, "Search CML or location").fill("B1");
+  await expect(page.getByRole("table", { name: /Showing 1–1 of 1/ })).toBeVisible();
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(readings).toContainText("3 ACCEPT");
+    await expect(points).toContainText("1 FAIL");
+    await summary.evaluate(el => el.scrollIntoView({ block: "center" }));
+    expect(await summary.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await info.attach(`computed-totals-${width}`, { body: await summary.screenshot(), contentType: "image/png" });
+  }
+});
 
 test("disabled generation returns computed fallback without provider credentials", async ({ page }) => {
   await page.goto("/");

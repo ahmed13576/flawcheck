@@ -82,27 +82,34 @@ export function ReportPreview({ snapshot, exportEnabled, onBack, focusHeading }:
   focusHeading?: boolean;
 }) {
   const [signOff, setSignOff] = useState(snapshot.signOff ?? null);
-  const [sources, setSources] = useState<Array<{ title: string; url: string }> | null>(null);
+  const [lookup, setLookup] = useState<{ query: string; sources: unknown } | null>(null);
   const pdf = useReportDownload("pdf");
   const csv = useReportDownload("csv");
   const storedAudit = readReportAudit();
   const audit = storedAudit?.evaluatedAt === snapshot.evaluatedAt ? storedAudit : null;
   const { evaluatedAt, metadata: { designCode } } = snapshot;
 
+  const query = exportEnabled && designCode ? new URLSearchParams({ designCode, evaluatedAt }).toString() : null;
+
   useEffect(() => {
-    if (!exportEnabled || !designCode) return;
+    if (!query) return;
     const controller = new AbortController();
-    const query = new URLSearchParams({ designCode, evaluatedAt });
+    const timer = setTimeout(() => {
+      controller.abort();
+      setLookup({ query, sources: null });
+    }, 6000);
     fetch("/api/tavily?" + query, { signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
+      .catch(() => null)
       .then((data) => {
-        if (!controller.signal.aborted && Array.isArray(data?.results) && data.results.length) {
-          setSources(data.results);
-        }
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [designCode, evaluatedAt, exportEnabled]);
+        clearTimeout(timer);
+        if (!controller.signal.aborted) setLookup({ query, sources: data?.results });
+      });
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   const changeSignOff = (next: ReportSignOff) => {
     if (!exportEnabled) return;
@@ -122,7 +129,8 @@ export function ReportPreview({ snapshot, exportEnabled, onBack, focusHeading }:
       signOff={signOff}
       onSignOffChange={changeSignOff}
       audit={audit}
-      codeEditionSources={sources}
+      codeEditionSources={lookup?.query === query ? lookup.sources : null}
+      sourcesPending={!!query && lookup?.query !== query}
       onDownloadPdf={() => download(pdf)}
       onDownloadCsv={() => download(csv)}
       onPrint={() => { if (exportEnabled) window.print(); }}

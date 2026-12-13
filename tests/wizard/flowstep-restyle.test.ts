@@ -393,12 +393,13 @@ describe("FS-09 Screen 3 hero card + 4 KPI stat cards fed by real summary counts
     expect(markup).toContain("Accepted");
     expect(markup).toContain("Re-check");
     expect(markup).toContain("Fail");
-    expect(markup).toContain("Locations");
+    expect(markup).toContain("Inspection points");
+    expect(markup).toContain("Component count unavailable");
     // Real fixture counts (toLocaleString("en-US")).
     expect(markup).toContain("1,204"); // accept
     expect(markup).toContain("87"); // reCheck
     expect(markup).toContain("21"); // fail
-    expect(markup).toContain("37"); // locations
+    expect(markup).not.toContain("37 components");
     // The mock's placeholder numbers are data — they must never render.
     // Scope: the KPI section only (the pin's original target — the four stat
     // cards). The analytics panel (Phase 9) renders SVG geometry whose float
@@ -427,9 +428,12 @@ describe("FS-10 Screen 3 tabs + CML search + legend + sticky summary strip", () 
 
   it("sticky summary strip renders REAL counts with the read-only note on an opaque background", () => {
     const markup = renderToStaticMarkup(
-      createElement(SummaryStrip, { summary: FIXTURE_RESULTS.summary }),
+      createElement(SummaryStrip, { summary: FIXTURE_RESULTS.summary, componentsKnown: true, points: { accept: 20, reCheck: 10, fail: 7 } }),
     );
-    expect(markup).toContain("1,312 readings · 37 components");
+    expect(markup).toContain("1,312 readings");
+    expect(markup).toContain("37 components");
+    expect(markup).toContain("37 inspection points");
+    expect(markup).toContain("20 ACCEPT");
     expect(markup).toContain("1,204 ACCEPT");
     expect(markup).toContain("87 RE-CHECK");
     expect(markup).toContain("21 FAIL");

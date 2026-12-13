@@ -30,6 +30,17 @@ export interface CmlSummaryRow {
   trace: string;
 }
 
+/** Count the final disposition once per CML, including quality escalations. */
+export function cmlCounts(rows: readonly CmlSummaryRow[]) {
+  const counts = { accept: 0, reCheck: 0, fail: 0 };
+  for (const { disposition } of rows) {
+    if (disposition === "accept") counts.accept++;
+    else if (disposition === "re_check") counts.reCheck++;
+    else counts.fail++;
+  }
+  return counts;
+}
+
 function cmlIdentity(reading: ReadingResult): string {
   return reading.cml ?? reading.location;
 }

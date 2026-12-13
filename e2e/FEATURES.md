@@ -14,6 +14,8 @@ report export case.
 | Ten spread destinations | Desktop 1440 links, 390 and 320 compact picker; focused destination after every navigation; J/K shortcuts |
 | Layout containment | Full Ingest subtitle fits at every width; 0%,99.5%,100% rotated waffle numerals stay inside their allocated graphic frame |
 | Search/filter/pagination | Empty search state, reset, Needs attention pressed state, page two |
+| Computed inspection totals | `reasoning.spec.ts` checks four readings, two inspection points and one component across three widths, including a filtered view. Counts stay out of the extraction request. |
+| Publisher references | `publisher-sources.spec.ts` checks mixed and social-only results in the audit appendix, with screenshots and no live lookup. |
 | Column mapping and units | Required mapping gates evaluation; CSV unit declaration, round-trip mm/in/mils metadata precision |
 | PT/MT review | Empty, fractional count, missing/cleared spacing gate; assessed rounded shape and suspected crack review in results/report |
 | Import recovery | Empty/unclosed CSV; bad cells; duplicate headers; conflicting point/date rows in both orders; cancelled replacement preserves register |

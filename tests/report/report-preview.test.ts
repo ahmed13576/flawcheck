@@ -325,9 +325,16 @@ describe("final-milestone-review additions — Rev 0 header (REPT-01) + PLAT-03 
     expect(markup).toContain("Rev 0");
   });
 
-  it("renders no code-edition block when the Tavily lookup degrades to null", () => {
+  it("keeps a saved report readable if the design code is missing", () => {
+    const snapshot = { ...FIXTURE_SNAPSHOT, metadata: { ...FIXTURE_SNAPSHOT.metadata } };
+    Reflect.deleteProperty(snapshot.metadata, "designCode");
+    const markup = renderToStaticMarkup(createElement(ReportDocument, { snapshot }));
+    expect(markup).toContain("Official publisher links unavailable");
+  });
+
+  it("explains unavailable publisher links when lookup degrades to null", () => {
     const markup = renderReport();
-    expect(markup).not.toContain("Code edition sources");
+    expect(markup).toContain("Official publisher links unavailable");
   });
 
   it("renders the code-edition source links when the lookup returns results (PLAT-03)", () => {
@@ -336,14 +343,16 @@ describe("final-milestone-review additions — Rev 0 header (REPT-01) + PLAT-03 
         snapshot: FIXTURE_SNAPSHOT,
         generatedAt: "2026-09-27T09:00:00Z",
         codeEditionSources: [
-          { title: "ASME B31.3 editions", url: "https://example.com/b31-3" },
+          { title: "ASME B31.3 editions", url: "https://www.asme.org/codes-standards/find-codes-standards/b31-3-process-piping" },
           { title: "API 570 errata", url: "https://example.com/api-570" },
         ],
       }),
     );
     expect(markup).toContain("Code edition sources (post-acceptance lookup)");
-    expect(markup).toContain('href="https://example.com/b31-3"');
-    expect(markup).toContain("ASME B31.3 editions");
+    expect(markup).toContain('href="https://www.asme.org/codes-standards/find-codes-standards/b31-3-process-piping"');
+    expect(markup).toContain("ASME B31.3 · www.asme.org");
+    expect(markup).not.toContain("example.com/api-570");
+    expect(markup).not.toContain("ASME B31.3 editions");
     expect(markup).toContain('rel="noreferrer"');
   });
 });

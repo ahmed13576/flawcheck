@@ -18,7 +18,6 @@ import {
 } from "@/components/wizard/reasoning-context";
 import type {
   ComponentMetadata,
-  EvaluationResults,
   TargetField,
 } from "@/lib/ingest/session";
 import type { NarrativeRequest } from "@/lib/reasoning/schemas";
@@ -41,13 +40,6 @@ const METADATA = {
   y: 0.4,
   formula: "asme_b31_3_straight_pipe",
 } as unknown as ComponentMetadata;
-
-const RESULTS: EvaluationResults = {
-  readings: [],
-  summary: { total: 0, locations: 0, accept: 0, reCheck: 0, fail: 0 },
-  indications: [],
-  citationsUsed: [],
-};
 
 const MAPPING: Record<TargetField, string | null> = {
   readingId: null,
@@ -80,7 +72,6 @@ function Probe() {
 function tree(evaluatedAt: string) {
   return (
     <ReasoningProvider
-      results={RESULTS}
       metadata={METADATA}
       notes=""
       indications={[]}

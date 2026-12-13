@@ -183,7 +183,8 @@ export const ExtractionRequestSchema = z
     metadata: MetadataSliceSchema,
     notes: z.string().max(MAX_NOTES_LENGTH),
     indications: z.array(PtmIndicationResultSchema).max(MAX_PTMT_INDICATIONS),
-    populationDigest: PopulationDigestSchema,
+    // Older browser tabs can still send this field. Never forward it to a model.
+    populationDigest: PopulationDigestSchema.optional(),
   })
   .strict();
 
