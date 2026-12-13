@@ -549,7 +549,8 @@
   padding: 4px 8px;
   cursor: pointer;
   white-space: nowrap;
-  transition: opacity var(--d-1) var(--ease-std), background-color var(--d-1) var(--ease-std), color var(--d-1) var(--ease-std), border-color var(--d-1) var(--ease-std);
+  /* Switch foreground and background together so their contrast never fades through grey. */
+  transition: border-color var(--d-1) var(--ease-std);
 }
 .band-stage-btn:hover:not(:disabled) {
   opacity: 1;
@@ -1015,6 +1016,26 @@
   cursor: not-allowed;
   border-color: var(--ink-3);
   color: var(--ink-3);
+}
+/* Reserve the host badge's footprint only when its fixed frame is present. */
+.folio-root:has(~ #nl-badge-frame) {
+  --host-badge-height: 64px;
+}
+.folio-root .review-actions {
+  bottom: var(--host-badge-height, 0px);
+}
+/* Tab and Shift+Tab need room for the fixed header and up to three rows of actions. */
+.folio-root[data-stage="2"] main :is(button, input, select, textarea) {
+  scroll-margin-block: calc(var(--folio-header-height) + 8px) calc(176px + var(--host-badge-height, 0px));
+}
+@media (max-height: 450px) {
+  .folio-root .review-actions {
+    position: static;
+    padding-bottom: calc(12px + var(--host-badge-height, 0px));
+  }
+  .folio-root[data-stage="2"] main :is(button, input, select, textarea) {
+    scroll-margin-block-end: calc(8px + var(--host-badge-height, 0px));
+  }
 }
 .folio-btn-primary {
   appearance: none;

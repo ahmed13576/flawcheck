@@ -152,7 +152,7 @@ export function StageReview() {
           <p>{MODEL_DISABLE_SCOPE_COPY}</p>
                 <AiPreferenceControl />
         </aside>
-        <div className="sticky bottom-0 z-20 mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ink)] bg-[var(--paper-raised)]/95 px-4 py-3 backdrop-blur-sm">
+        <div className="review-actions sticky bottom-0 z-20 mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ink)] bg-[var(--paper-raised)]/95 px-4 py-3 backdrop-blur-sm">
           <button
             type="button"
             onClick={() => dispatch({ type: "set-screen", screen: 1 })}

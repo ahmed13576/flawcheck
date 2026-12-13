@@ -6,7 +6,8 @@ import { readReportAudit } from "@/lib/report/audit";
 import { isSignOffComplete, withSignOff, writeReportSnapshot, type ReportSignOff, type ReportSnapshot } from "@/lib/report/session-snapshot";
 import { PDF_UNSUPPORTED_CHARACTERS_CODE, PDF_UNSUPPORTED_CHARACTERS_MESSAGE } from "@/lib/report/pdf-export-error";
 
-const EXPORT_TIMEOUT_MS = 30_000;
+// The PDF route can render for 60 seconds. Allow time for the response to arrive.
+const EXPORT_TIMEOUT_MS = { csv: 30_000, pdf: 65_000 };
 
 function useReportDownload(kind: "pdf" | "csv") {
   const [pending, setPending] = useState(false);
@@ -24,7 +25,7 @@ function useReportDownload(kind: "pdf" | "csv") {
     active.current = controller;
     setError(null);
     setPending(true);
-    const timer = setTimeout(() => controller.abort(), EXPORT_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), EXPORT_TIMEOUT_MS[kind]);
     try {
       const storedAudit = readReportAudit();
       const audit = storedAudit?.evaluatedAt === snapshot.evaluatedAt ? storedAudit : null;

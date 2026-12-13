@@ -139,6 +139,7 @@ export function FolioWorkspace() {
   const [activeSpreadIndex, setActiveSpreadIndex] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
+  const pendingSpread = useRef<{ index: number; observer: MutationObserver } | null>(null);
 
   const hasRows = state.csv.rowCount > 0;
   const hasResults = Boolean(state.results && state.results.readings.length > 0);
@@ -186,20 +187,35 @@ export function FolioWorkspace() {
       if (!heading) return;
       observer.disconnect();
       const focused = document.activeElement;
-      if (focused === previousFocus || focused === document.body) {
+      if (!pendingSpread.current && (focused === previousFocus || focused === document.body)) {
         heading.focus({ preventScroll: true });
       }
     }
     observer.observe(main, { childList: true, subtree: true });
     focusHeadingWhenReady();
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      pendingSpread.current?.observer.disconnect();
+      pendingSpread.current = null;
+    };
   }, [currentStage]);
 
   const jumpToSpread = useCallback((idx: number) => {
+    pendingSpread.current?.observer.disconnect();
+    pendingSpread.current = null;
+    const main = mainRef.current;
+    if (!main) return;
     const clamped = Math.max(0, Math.min(9, idx));
     const num = String(clamped + 1).padStart(2, "0");
-    const target = document.getElementById(`spread-${num}`);
-    if (target) {
+    const initiator = document.activeElement;
+    // The pager is available before Results and its individual charts load.
+    // Honor only the latest choice, and never pull focus back from another control.
+    function focusWhenReady() {
+      const target = main?.querySelector<HTMLElement>(`#spread-${num}`);
+      if (!target && document.activeElement === initiator) return false;
+      pendingSpread.current?.observer.disconnect();
+      pendingSpread.current = null;
+      if (!target || document.activeElement !== initiator) return true;
       setActiveSpreadIndex(clamped);
       const headerHeight = document.querySelector(".folio-root .band")?.getBoundingClientRect().height ?? 44;
       const y = target.getBoundingClientRect().top + window.scrollY - headerHeight;
@@ -208,6 +224,12 @@ export function FolioWorkspace() {
       target.tabIndex = -1;
       target.focus({ preventScroll: true });
       window.scrollTo({ top: Math.max(0, y), behavior: "auto" });
+      return true;
+    }
+    if (!focusWhenReady()) {
+      const observer = new MutationObserver(focusWhenReady);
+      pendingSpread.current = { index: clamped, observer };
+      observer.observe(main, { childList: true, subtree: true });
     }
   }, []);
 
@@ -263,10 +285,10 @@ export function FolioWorkspace() {
         setShowGrid((prev) => !prev);
       } else if (currentStage === 3 && (e.key === "j" || e.key === "J")) {
         e.preventDefault();
-        jumpToSpread(activeSpreadIndex + 1);
+        jumpToSpread((pendingSpread.current?.index ?? activeSpreadIndex) + 1);
       } else if (currentStage === 3 && (e.key === "k" || e.key === "K")) {
         e.preventDefault();
-        jumpToSpread(activeSpreadIndex - 1);
+        jumpToSpread((pendingSpread.current?.index ?? activeSpreadIndex) - 1);
       }
     };
     window.addEventListener("keydown", onKeyDown);

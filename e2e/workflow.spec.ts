@@ -46,6 +46,83 @@ test("four stages, ten spreads and keyboard focus at desktop, 390 and 320 px", a
   await expect(page.getByRole("table", { name: /Showing 51–100 of 420/ })).toBeVisible();
 });
 
+test("the latest section selection survives slow Results loading", async ({ page }) => {
+  await page.goto("/");
+  await button(page, "Explore a sample inspection").click();
+  await expect(button(page, "Run evaluation")).toBeEnabled();
+  let release!: () => void;
+  const loaded = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/_next/static/chunks/*.js*", async route => {
+    await loaded;
+    await route.continue();
+  });
+  try {
+    await button(page, "Run evaluation").click();
+    const links = page.getByRole("navigation", { name: "Results spread sections" });
+    await links.getByRole("link", { name: "03", exact: true }).click();
+    await links.getByRole("link", { name: "04", exact: true }).click();
+    await page.keyboard.press("j");
+    await expect(page.locator("#spread-05")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.locator("#spread-05")).toBeFocused();
+  await expect(page.locator("#spread-05")).toBeInViewport();
+});
+
+test("the hosted badge leaves Review actions clickable at the top and end of the form", async ({ page }, info) => {
+  await page.goto("/");
+  await button(page, "Explore a sample inspection").click();
+  const run = button(page, "Run evaluation");
+  await expect(run).toBeEnabled();
+  // Reproduce the fixed iframe footprint measured in production without loading third-party content.
+  await page.evaluate(() => {
+    const badge = document.createElement("iframe");
+    badge.id = "nl-badge-frame";
+    badge.title = "Powered by Netlify";
+    badge.style.cssText = "position:fixed;bottom:0;right:0;width:197px;height:64px;border:0;background:#333;z-index:9999";
+    document.body.append(badge);
+  });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+    await page.setViewportSize(viewport);
+    await page.getByRole("heading", { name: "Review your inspection setup." }).focus();
+    for (const key of ["Tab", "Shift+Tab"]) {
+      for (let step = 0; step < 20; step++) {
+        await page.keyboard.press(key);
+        const visible = await page.evaluate(() => {
+          const el = document.activeElement!;
+          const rect = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        });
+        expect(visible, `${viewport.width}px ${key} step ${step + 1}`).toBe(true);
+      }
+    }
+  }
+  for (const width of [390, 320, 430, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const end of [false, true]) {
+      if (end) {
+        await run.evaluate(el => el.closest("section")!.scrollIntoView({ block: "end" }));
+      } else {
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
+      const badge = await page.locator("#nl-badge-frame").boundingBox();
+      for (const action of [run, button(page, "Back to ingest")]) {
+        const rect = await action.boundingBox();
+        expect(rect!.y).toBeGreaterThanOrEqual(0);
+        expect(rect!.y + rect!.height).toBeLessThanOrEqual(badge!.y);
+        expect(await action.evaluate(el => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        })).toBe(true);
+      }
+    }
+    await info.attach(`review-clearance-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+  await run.click();
+  await expect(page.locator("#spread-01")).toBeVisible();
+});
+
 test("canonical CSV, signed report CSV and PDF retain report content and direct report snapshot", async ({ page }, info) => {
   await sample(page);
   const canonicalDownload = page.waitForEvent("download");
