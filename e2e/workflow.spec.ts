@@ -150,7 +150,7 @@ test(`waffle ${percentage}% stays inside its graphic frame at every viewport`, a
     await chart.getByRole("img", { name: /waffle chart/ }).locator("rect").first().hover();
     await expect(page.getByRole("tooltip")).toContainText("1 CML (100.0%)");
     await chart.getByRole("img", { name: /reading-level/ }).locator("g").first().hover();
-    await expect(page.getByRole("tooltip")).toContainText(/1 reading\b/);
+    await expect(page.getByRole("tooltip").getByText("1 reading", { exact: true })).toBeVisible();
     await page.mouse.move(0, 0);
   }
   for (const width of [1440, 390, 320]) {
