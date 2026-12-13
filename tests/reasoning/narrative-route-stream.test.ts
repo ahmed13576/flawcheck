@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/reasoning/narrative/route";
+import { resetRateLimitForTests } from "@/lib/api/rate-limit";
 import { parseNarrativeFrame, type MetadataSlice } from "@/lib/reasoning/schemas";
 import { FALLBACK_CLOSING_SENTENCE } from "@/lib/reasoning/fallback";
 import type { ReadingResult } from "@/lib/ingest/session";
@@ -138,6 +139,8 @@ async function framesOf(res: Response) {
 }
 
 beforeEach(() => {
+  // Each independent simulated stream gets a fresh in-memory client quota.
+  resetRateLimitForTests();
   scriptedChunks = null;
   scriptedThrow = null;
   fakeClient.chat.completions.create.mockClear();
