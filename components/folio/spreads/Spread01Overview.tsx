@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
 import type { FolioHeroMetrics, UnitMatrixEntry } from "@/lib/analytics/folio";
-import { formatFixed } from "@/lib/wizard/format";
+import { formatFixed, formatResultCount } from "@/lib/wizard/format";
 import { verdictLabel } from "@/components/wizard/verdict-chip";
 import { DemoBanner } from "@/components/wizard/demo-banner";
 import { ASSESSMENT_SCOPE_COPY, FROZEN_FULL_BENCHMARK_COPY } from "@/lib/report/content";
@@ -46,7 +46,7 @@ function UnitMatrixTable({ entries, groupLabel }: { entries: UnitMatrixEntry[]; 
       </table>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span role="status" className="mono-meta">
-          Showing {entries.length ? start + 1 : 0}–{end} of {entries.length} CMLs
+          Showing {entries.length ? start + 1 : 0}–{end} of {formatResultCount(entries.length, "CML")}
         </span>
         <button
           type="button"
@@ -203,7 +203,7 @@ export function Spread01Overview({
                 <div key={groupLabel} className="flex flex-col gap-2">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-xs font-medium text-[var(--ink)]">{groupLabel}</span>
-                    <span className="mono-meta num">{items.length} CMLs</span>
+                    <span className="mono-meta num">{formatResultCount(items.length, "CML")}</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label={groupLabel}>
                     {items.map((item) => {

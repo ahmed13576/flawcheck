@@ -58,7 +58,7 @@ export function Spread04RotatedBars({
             <div className="body-single mt-4">
               <p>
                 Active scope: <strong className="text-[var(--ink)]">{active.label}</strong> (
-                <span className="num">{active.total.toLocaleString("en-US")}</span> total readings).
+                <span className="num">{active.total.toLocaleString("en-US")}</span> total {active.total === 1 ? "reading" : "readings"}).
               </p>
             </div>
           </div>

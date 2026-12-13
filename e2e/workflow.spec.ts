@@ -141,6 +141,18 @@ test(`waffle ${percentage}% stays inside its graphic frame at every viewport`, a
   await metadata(page);
   await evaluate(page);
   const frame = page.locator("#spread-08 .waffle-rot-frame");
+  const chart = page.locator("#spread-08");
+  await expect(chart.getByText(rows === 1 ? "1 reading scanned" : "200 readings scanned", { exact: true })).toBeVisible();
+  if (rows === 1) {
+    await expect(page.locator("#spread-01").getByText("1 CML", { exact: true })).toBeVisible();
+    await expect(chart).toContainText("1 monitored CML.");
+    await expect(page.locator("#spread-04")).toContainText("1 total reading)");
+    await chart.getByRole("img", { name: /waffle chart/ }).locator("rect").first().hover();
+    await expect(page.getByRole("tooltip")).toContainText("1 CML (100.0%)");
+    await chart.getByRole("img", { name: /reading-level/ }).locator("g").first().hover();
+    await expect(page.getByRole("tooltip")).toContainText(/1 reading\b/);
+    await page.mouse.move(0, 0);
+  }
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await frame.scrollIntoViewIfNeeded();

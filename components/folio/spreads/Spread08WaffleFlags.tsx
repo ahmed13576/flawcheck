@@ -1,6 +1,7 @@
 import { FolioFigureCaption } from "@/components/folio/FolioFigureCaption";
 import { useFolioTooltip } from "@/components/folio/FolioTooltip";
 import type { WaffleAndFlagsData } from "@/lib/analytics/folio";
+import { formatResultCount } from "@/lib/wizard/format";
 
 export function Spread08WaffleFlags({ data }: { data: WaffleAndFlagsData }) {
   const { showTooltip, moveTooltip, hideTooltip } = useFolioTooltip();
@@ -28,9 +29,9 @@ export function Spread08WaffleFlags({ data }: { data: WaffleAndFlagsData }) {
             </h2>
             <hr className="rule-strong" />
             <p className="lede">
-              Out of <span className="num font-medium">{data.totalCmls}</span> monitored CMLs,{" "}
-              <span className="num font-medium">{nonAcceptPct}%</span> sit in FAIL or RE-CHECK status
-              when historical minimum readings govern disposition.
+              The chart covers <span className="num font-medium">{data.totalCmls}</span> monitored {data.totalCmls === 1 ? "CML" : "CMLs"}.
+              The share marked FAIL or RE-CHECK is <span className="num font-medium">{nonAcceptPct}%</span>,
+              based on the lowest recorded thickness and applicable quality flags.
             </p>
 
             <div className="waffle-stage">
@@ -57,7 +58,7 @@ export function Spread08WaffleFlags({ data }: { data: WaffleAndFlagsData }) {
                         showTooltip(
                           {
                             category: seg.label,
-                            value: `${seg.count} CMLs (${seg.pct.toFixed(1)}%)`,
+                            value: `${formatResultCount(seg.count, "CML")} (${seg.pct.toFixed(1)}%)`,
                             subtitle: `${seg.cellsCount} of 100 percentile squares`,
                           },
                           e.clientX,
@@ -99,7 +100,7 @@ export function Spread08WaffleFlags({ data }: { data: WaffleAndFlagsData }) {
             <div className="controls-row">
               <span className="micro-upper">Data-Quality &amp; Immediate Flags</span>
               <span className="mono-meta num">
-                {data.totalReadings.toLocaleString("en-US")} readings scanned
+                {formatResultCount(data.totalReadings, "reading")} scanned
               </span>
             </div>
 
@@ -126,7 +127,7 @@ export function Spread08WaffleFlags({ data }: { data: WaffleAndFlagsData }) {
                       showTooltip(
                         {
                           category: item.label,
-                          value: `${item.count.toLocaleString("en-US")} readings`,
+                          value: formatResultCount(item.count, "reading"),
                           subtitle: `${item.pct.toFixed(1)}% of register`,
                         },
                         e.clientX,

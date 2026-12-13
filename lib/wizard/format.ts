@@ -20,6 +20,10 @@ export function formatIndicationMorphology(
 
 export type ResultsDp = 1 | 2 | 3;
 
+export function formatResultCount(count: number, unit: "reading" | "CML"): string {
+  return `${count.toLocaleString("en-US")} ${unit}${count === 1 ? "" : "s"}`;
+}
+
 /** Fixed-precision formatter; non-finite degrades to '—' (never Infinity/NaN). */
 export function formatFixed(value: number | null, dp: ResultsDp): string {
   if (value === null || !Number.isFinite(value)) return "—";
