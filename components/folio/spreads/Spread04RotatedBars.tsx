@@ -6,27 +6,21 @@ import { buildRotatedBars, type TankSummaryRow } from "@/lib/analytics/folio";
 export function Spread04RotatedBars({
   tankRows,
   totalSummary,
+  componentsKnown,
 }: {
+  componentsKnown: boolean;
   tankRows: TankSummaryRow[];
   totalSummary: { total: number; accept: number; reCheck: number; fail: number };
 }) {
-  const [selectedTank, setSelectedTank] = useState<string>("__ALL__");
+  const [selectedTank, setSelectedTank] = useState<string | null>(null);
+  const groupLabel = componentsKnown ? "component" : "ID";
   const { showTooltip, moveTooltip, hideTooltip, announce } = useFolioTooltip();
 
   const active = useMemo(() => {
-    if (selectedTank === "__ALL__") {
-      return {
-        label: "All Components",
-        accept: totalSummary.accept,
-        reCheck: totalSummary.reCheck,
-        fail: totalSummary.fail,
-        total: totalSummary.total,
-      };
-    }
-    const found = tankRows.find((t) => t.tank === selectedTank);
+    const found = selectedTank === null ? undefined : tankRows.find((t) => t.tank === selectedTank);
     if (!found) {
       return {
-        label: "All Components",
+        label: componentsKnown ? "All Components" : "All IDs",
         accept: totalSummary.accept,
         reCheck: totalSummary.reCheck,
         fail: totalSummary.fail,
@@ -40,7 +34,7 @@ export function Spread04RotatedBars({
       fail: found.fail,
       total: found.total,
     };
-  }, [selectedTank, tankRows, totalSummary]);
+  }, [selectedTank, tankRows, totalSummary, componentsKnown]);
 
   const { bars } = buildRotatedBars(active);
 
@@ -53,14 +47,13 @@ export function Spread04RotatedBars({
       <div className="spread-container">
         <div className="spread-grid">
           <div className="page-left">
-            <p className="kicker">SPREAD 04 · VERDICT VOLUME BY COMPONENT</p>
+            <p className="kicker">SPREAD 04 · VERDICT VOLUME BY {groupLabel.toUpperCase()}</p>
             <h2 id="spread-04-title" className="headline-h2">
-              Verdict volume by component scope.
+              {componentsKnown ? "Verdict volume by component scope." : "Verdict volume by ID."}
             </h2>
             <hr className="rule-strong" />
             <p className="lede">
-              Filter between the full evaluated register and individual components to compare
-              disposition counts using the signature rotated-numeral columns.
+              Compare the reading counts for one {groupLabel} with the full register.
             </p>
             <div className="body-single mt-4">
               <p>
@@ -73,14 +66,14 @@ export function Spread04RotatedBars({
           <div className="page-right">
             <div className="controls-row">
               <span className="micro-upper">Disposition Columns</span>
-              <div className="seg-group" role="group" aria-label="Filter KPI bars by component">
+              <div className="seg-group" role="group" aria-label={`Filter KPI bars by ${groupLabel}`}>
                 <button
                   type="button"
                   className="seg-btn"
-                  aria-pressed={selectedTank === "__ALL__"}
+                  aria-pressed={selectedTank === null}
                   onClick={() => {
-                    setSelectedTank("__ALL__");
-                    announce("Showing verdict bars for all components");
+                    setSelectedTank(null);
+                    announce("Showing verdict bars for all readings");
                   }}
                 >
                   All
@@ -159,7 +152,7 @@ export function Spread04RotatedBars({
 
             <FolioFigureCaption
               figureNumber="04"
-              title="Rotated-numeral verdict columns for selected component scope"
+              title={`Reading verdicts by ${groupLabel}`}
               sourceNote="Counts reflect exact evaluate() reading verdicts."
             >
               <table className="data-table">

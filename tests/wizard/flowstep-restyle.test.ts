@@ -438,7 +438,7 @@ describe("FS-10 Screen 3 tabs + CML search + legend + sticky summary strip", () 
     expect(markup).toContain("87 RE-CHECK");
     expect(markup).toContain("21 FAIL");
     expect(markup).toContain("Read-only evaluation results");
-    expect(markup).toContain("sticky top-0");
+    expect(markup).toContain("lg:sticky top-[var(--folio-header-height,0px)]");
     expect(markup).toContain("bg-card"); // opaque token background
   });
 

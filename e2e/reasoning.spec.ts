@@ -33,6 +33,43 @@ test("computed counts distinguish readings from points and stay out of extractio
   }
 });
 
+test("the full summary stays below both desktop header layouts when the register scrolls", async ({ page }, info) => {
+  await page.goto("/");
+  await button(page, "Explore a sample inspection").click();
+  await evaluate(page);
+  const summary = page.getByRole("region", { name: "Computed inspection totals" });
+  const register = page.getByRole("table", { name: /Showing 1–50 of 420/ });
+  for (const width of [1440, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await register.evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
+    const headerBottom = await page.locator(".band").evaluate(el => el.getBoundingClientRect().bottom);
+    await info.attach(`scrolled-register-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+    await expect.poll(() => summary.evaluate(el => el.getBoundingClientRect().top), { timeout: 2500 }).toBeCloseTo(headerBottom, 0);
+    expect(await summary.evaluate(el => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].every(y => el.contains(document.elementFromPoint(left + width / 2, top + y * height)));
+    })).toBe(true);
+  }
+});
+
+test("reading IDs without a Tank column are not reported as components", async ({ page }, info) => {
+  await page.goto("/");
+  await upload(page, "Reading_ID,Measured_Thickness_mm,Measurement_Date\nA1,12,2024-01-01\n__ALL__,1,2024-01-01\n");
+  await metadata(page);
+  await evaluate(page);
+  await expect(page.getByRole("region", { name: "Computed inspection totals" })).toContainText("Component count unavailable");
+  await page.locator("#spread-01").getByRole("button", { name: "ID", exact: true }).click({ timeout: 3000 });
+  await expect(page.locator("#spread-02")).toContainText("2 ID groups");
+  await page.locator("#spread-04").getByRole("button", { name: "A1", exact: true }).click();
+  await expect(page.locator("#spread-04")).toContainText("Active scope: A1");
+  await page.locator("#spread-04").getByRole("button", { name: "__ALL__", exact: true }).click();
+  await expect(page.locator("#spread-04")).toContainText("Active scope: __ALL__");
+  await page.locator("#spread-04").getByRole("button", { name: "All", exact: true }).click();
+  await expect(page.locator("#spread-04")).toContainText("Active scope: All IDs");
+  await expect(page.locator("#spread-04")).not.toContainText(/component scope|all components/i);
+  await info.attach("unmapped-groups", { body: await page.locator("#spread-02").screenshot(), contentType: "image/png" });
+});
+
 test("disabled generation returns computed fallback without provider credentials", async ({ page }) => {
   await page.goto("/");
   const capabilities = await page.request.get("/api/capabilities");

@@ -350,7 +350,7 @@ export function StageResultsFolio({
         onSelectCml={selectCmlInTable}
       />
 
-      <Spread02Disposition rows={tankRows} totalSummary={results.summary} />
+      <Spread02Disposition rows={tankRows} totalSummary={results.summary} componentsKnown={componentsKnown} />
 
       <Spread03Dumbbell
         items={dumbbellItems}
@@ -358,7 +358,7 @@ export function StageResultsFolio({
         onSelectCml={jumpAndHighlightCml}
       />
 
-      <Spread04RotatedBars tankRows={tankRows} totalSummary={results.summary} />
+      <Spread04RotatedBars tankRows={tankRows} totalSummary={results.summary} componentsKnown={componentsKnown} />
 
       <Spread05Timeline trendPackage={trendPackage} />
 

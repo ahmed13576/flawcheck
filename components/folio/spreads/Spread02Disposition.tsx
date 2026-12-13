@@ -12,8 +12,10 @@ type SortCol = "tank" | "total" | "acceptPct" | "fail" | "minThicknessMm";
 export function Spread02Disposition({
   rows,
   totalSummary,
+  componentsKnown,
 }: {
   rows: TankSummaryRow[];
+  componentsKnown: boolean;
   totalSummary: { total: number; accept: number; reCheck: number; fail: number };
 }) {
   const [sortCol, setSortCol] = useState<SortCol>("fail");
@@ -52,14 +54,15 @@ export function Spread02Disposition({
       <div className="spread-container">
         <div className="spread-grid">
           <div className="page-left">
-            <p className="kicker">SPREAD 02 · DISPOSITION MIX &amp; COMPONENT BREAKDOWN</p>
+            <p className="kicker">SPREAD 02 · DISPOSITION MIX BY {componentsKnown ? "COMPONENT" : "ID"}</p>
             <h2 id="spread-02-title" className="headline-h2">
-              Thickness verdicts across components.
+              {componentsKnown ? "Thickness verdicts across components." : "Thickness verdicts by ID."}
             </h2>
             <hr className="rule-strong" />
             <p className="lede">
-              Reading verdicts decomposed into ACCEPT, RE-CHECK, and FAIL proportions alongside a
-              sortable component register.
+              The chart counts individual readings. {componentsKnown
+                ? "The table groups them by component."
+                : "The table uses the reading ID wherever a component name is missing."}
             </p>
             <div className="mt-5">
               <svg
@@ -141,16 +144,15 @@ export function Spread02Disposition({
             </div>
             <div className="body-single mt-4">
               <p>
-                Click any column header on the adjacent component schedule to reorder tanks by
-                minimum measured thickness, failing reading count, or overall acceptance ratio.
+                Select a column heading to sort by minimum thickness, failed readings or acceptance rate.
               </p>
             </div>
           </div>
 
           <div className="page-right">
             <div className="controls-row">
-              <span className="micro-upper">Component &amp; Tank Schedule</span>
-              <span className="mono-meta num">{rows.length} component groups</span>
+              <span className="micro-upper">{componentsKnown ? "Component & Tank Schedule" : "Readings by ID"}</span>
+              <span className="mono-meta num">{rows.length} {componentsKnown ? "component" : "ID"} {rows.length === 1 ? "group" : "groups"}</span>
             </div>
             <div className="table-scroll">
               <table className="data-table">
@@ -158,7 +160,7 @@ export function Spread02Disposition({
                   <tr>
                     <th scope="col">
                       <button type="button" className="sort-btn" onClick={() => toggleSort("tank")}>
-                        Component {sortCol === "tank" ? (sortAsc ? "↑" : "↓") : ""}
+                        {componentsKnown ? "Component" : "ID"} {sortCol === "tank" ? (sortAsc ? "↑" : "↓") : ""}
                       </button>
                     </th>
                     <th scope="col" className="is-num">
@@ -214,7 +216,7 @@ export function Spread02Disposition({
 
             <FolioFigureCaption
               figureNumber="02"
-              title="Stacked disposition distribution and per-tank thickness extremes"
+              title={componentsKnown ? "Reading verdicts and minimum thickness by component" : "Reading verdicts and minimum thickness by ID"}
               sourceNote="Sorted dynamically across evaluated reading groups; all percentages sum to 100%."
             />
           </div>

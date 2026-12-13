@@ -11,7 +11,7 @@ type MatrixGroupMode = "all" | "disposition" | "tank" | "flags";
 
 const MATRIX_PAGE_SIZE = 40;
 
-function UnitMatrixTable({ entries }: { entries: UnitMatrixEntry[] }) {
+function UnitMatrixTable({ entries, groupLabel }: { entries: UnitMatrixEntry[]; groupLabel: string }) {
   const [page, setPage] = useState(0);
   const lastPage = Math.max(0, Math.ceil(entries.length / MATRIX_PAGE_SIZE) - 1);
   const currentPage = Math.min(page, lastPage);
@@ -24,7 +24,7 @@ function UnitMatrixTable({ entries }: { entries: UnitMatrixEntry[] }) {
         <thead>
           <tr>
             <th scope="col">CML ID</th>
-            <th scope="col">Component</th>
+            <th scope="col">{groupLabel}</th>
             <th scope="col" className="is-num">Hist. Min (mm)</th>
             <th scope="col" className="is-num">t-req (mm)</th>
             <th scope="col" className="is-num">CR gov. (mm/yr)</th>
@@ -87,6 +87,7 @@ export function Spread01Overview({
   onSelectCml: (cmlId: string | null) => void;
 }) {
   const [groupBy, setGroupBy] = useState<MatrixGroupMode>("disposition");
+  const identityLabel = componentsKnown ? "Component" : "ID";
   const { showTooltip, moveTooltip, hideTooltip, announce } = useFolioTooltip();
 
   const grouped = useMemo(() => {
@@ -179,7 +180,7 @@ export function Spread01Overview({
                 {(
                   [
                     ["disposition", "Disposition"],
-                    ["tank", "Component"],
+                    ["tank", identityLabel],
                     ["flags", "Flags"],
                     ["all", "All"],
                   ] as const
@@ -283,7 +284,7 @@ export function Spread01Overview({
               title="CML disposition unit matrix (historical minimum per location)"
               sourceNote="Grouped by API 570 / ASME B31.3 disposition with active quality-flag escalation."
             >
-              <UnitMatrixTable entries={entries} />
+              <UnitMatrixTable entries={entries} groupLabel={identityLabel} />
             </FolioFigureCaption>
           </div>
 

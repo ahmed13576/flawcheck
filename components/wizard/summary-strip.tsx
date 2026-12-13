@@ -22,7 +22,7 @@ export function SummaryStrip({ summary, points, componentsKnown }: {
 }) {
   const totalPoints = points.accept + points.reCheck + points.fail;
   return (
-    <section aria-label="Computed inspection totals" className="rounded-xl border border-border bg-card px-4 py-3 text-sm tabular-nums shadow-sm lg:sticky top-0 z-20">
+    <section aria-label="Computed inspection totals" className="rounded-xl border border-border bg-card px-4 py-3 text-sm tabular-nums shadow-sm lg:sticky top-[var(--folio-header-height,0px)] z-40">
       <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
         <span>Read-only evaluation results</span>
         <span>{componentsKnown
